@@ -142,6 +142,14 @@ h4 { font-size: 12.5px; margin: 12px 0 4px; color: var(--muted); font-weight: 70
 .mtabs { display: none; }
 .tools { display: contents; }
 .newbar #open-set { font-weight: 700; }
+.seedbox { display: inline-flex; align-items: center; gap: 4px; font-size: 12.5px; color: var(--muted); }
+.seedbox input { width: 8.5em; padding: 5px 7px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); color: var(--ink); font: inherit; font-variant-numeric: tabular-nums; }
+.oplist { list-style: none; margin: 0; padding: 0; font-size: 12.5px; }
+.oplist li { border-bottom: 1px solid var(--line); padding: 6px 2px; cursor: pointer; }
+.oplist li:hover { background: var(--soft); }
+.oplist .opn { font-weight: 700; }
+.oplist .opp { float: right; font-variant-numeric: tabular-nums; }
+.oplist .ok { color: #2f8a3a; } .oplist .bad { color: #c0452f; }
 .fpsbox { position: absolute; right: 10px; bottom: 10px; background: rgba(12,22,26,.72); color: #9ef0a8; font: 700 12px ui-monospace, monospace; padding: 3px 8px; border-radius: 6px; pointer-events: none; }
 .modal { position: fixed; inset: 0; z-index: 50; background: rgba(5,10,10,.55); display: flex; align-items: center; justify-content: center; padding: 16px; }
 .modal[hidden] { display: none; }
@@ -202,7 +210,7 @@ html.mobile #beast-row, html.mobile #radius-row { overflow-x: auto; flex-wrap: n
     </div>
     <div style="display:flex;flex-direction:column;align-items:flex-end;gap:8px">
       <div class="date" id="date">태초 0년 · 봄</div>
-      <div class="newbar"><button id="new-tribes" type="button">부족으로 시작</button><button id="new-empty" type="button">빈 땅에서 시작</button><button id="open-set" type="button" aria-haspopup="dialog">⚙ 설정</button></div>
+      <div class="newbar"><label class="seedbox" for="seed" title="같은 씨앗을 넣고 시작하면 언제든 같은 세계가 다시 만들어집니다">씨앗 <input id="seed" type="text" inputmode="numeric" autocomplete="off" spellcheck="false" maxlength="24" aria-describedby="seed-hint"></label><button id="seed-rand" type="button" title="새 씨앗 뽑기" aria-label="새 씨앗 뽑기">🎲</button><button id="seed-copy" type="button" title="지금 세계의 씨앗 복사" aria-label="지금 세계의 씨앗 복사">⧉</button><button id="new-tribes" type="button">부족으로 시작</button><button id="new-empty" type="button">빈 땅에서 시작</button><button id="open-set" type="button" aria-haspopup="dialog">⚙ 설정</button></div>
     </div>
   </header>
   <div class="layout">
@@ -252,6 +260,7 @@ html.mobile #beast-row, html.mobile #radius-row { overflow-x: auto; flex-wrap: n
       </div>
       <div class="card" data-pane="sel"><h2>선택</h2><div id="sel-body"></div></div>
       <div class="card" data-pane="fac"><h2>★ 즐겨찾기</h2><ul id="fav-list" class="favl"></ul></div>
+      <div class="card" data-pane="fac"><h2>작전 현황</h2><ul id="op-list" class="oplist"></ul></div>
       <div class="card" data-pane="fac"><h2>세력</h2><ul id="fac-list"></ul></div>
       <div class="card" data-pane="eco"><h2>인구·GDP 추이</h2><canvas id="spark" width="320" height="72"></canvas><div class="legend"><span><i style="background:var(--accent)"></i>인구</span><span><i style="background:var(--gold)"></i>GDP</span></div></div>
       <div class="card" data-pane="eco"><h2>경제</h2><div id="econ"></div></div>
@@ -290,9 +299,13 @@ const GOV = {
   clan:   { name: '호족연합', tax: 0.08, farm: 1.0, army: 0.8, loy: 0.7, desc: '지방 성의 방어가 단단하다. 중앙 통제가 약해 이탈이 쉽다.' }
 };
 
-const rnd = Math.random;
+// 세계 씨앗: 같은 씨앗이면 같은 세계가 만들어진다 (init 때마다 다시 심는다)
+let rnd = Math.random, WSEED = 0;
+function setSeed(s) { WSEED = (Number(s) >>> 0); rnd = mulberry32((WSEED ^ 0x9E3779B9) >>> 0); for (let i = 0; i < 8; i++) rnd(); }
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const pick = a => a[Math.floor(rnd() * a.length)];
+// 섞기: sort(() => rnd() - 0.5)는 엔진이 비교 함수를 부르는 횟수가 들쭉날쭉해 씨앗 재현을 깨뜨린다
+function shuffle(a) { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); const t = a[i]; a[i] = a[j]; a[j] = t; } return a; }
 function mulberry32(a) { return function () { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
 function makeNoise(seed) {
   const r = mulberry32(seed); const base = [...Array(256).keys()];
@@ -314,6 +327,8 @@ const JAPAN = [
   toXY([[129.5, 32.8], [129.6, 33.3], [129.85, 33.47], [130.2, 33.62], [130.5, 33.64], [130.85, 33.93], [131.1, 33.62], [131.5, 33.27], [131.8, 32.8]]),
   toXY([[130.86, 34.0], [130.88, 34.36], [131.4, 34.47], [131.75, 34.72], [132.2, 35.02], [132.8, 35.55], [132.8, 34.25], [132.2, 34.17], [131.8, 34.02], [131.3, 33.96]])
 ];
+// 산동반도 (중국 땅): 처음엔 비어 있고, 바다를 건너 개척하거나 상륙해야 닿는다
+const SHANDONG = toXY([[119.9, 37.3], [120.3, 37.55], [120.75, 37.82], [121.1, 37.7], [121.45, 37.58], [121.85, 37.48], [122.1, 37.55], [122.45, 37.45], [122.72, 37.38], [122.6, 37.15], [122.45, 36.95], [122.1, 36.88], [121.6, 36.8], [121.2, 36.66], [120.9, 36.45], [120.68, 36.18], [120.45, 36.05], [119.9, 35.95]]);
 const FOREIGN = [[-99, -99], [-98, -99], [-98, -98]];
 const FOREIGN2 = [];
 const RIDGE = toXY([[128.1, 42.0], [127.6, 40.6], [127.4, 39.4], [128.1, 38.6], [128.4, 38.1], [128.9, 37.2], [128.5, 36.95], [127.9, 36.2], [127.7, 35.4]]);
@@ -329,7 +344,7 @@ const RANGES = [
   [[[127.4, 36.05], [127.0, 35.5], [126.45, 35.05]], 3, 0.15]
 ];
 RANGES.push([[[128.1, 42.0], [128.9, 43.0], [129.6, 44.2], [130.3, 45.3]], 5, 0.3], [[[122.4, 39.6], [123.3, 40.4], [124.2, 41.2], [125.0, 41.8]], 4.5, 0.24], [[[131.0, 44.8], [131.8, 45.9]], 4, 0.2], [[[128.3, 43.6], [128.9, 44.8]], 4, 0.22], [[[129.8, 43.5], [130.6, 44.5]], 3.5, 0.2], [[[125.0, 41.5], [126.2, 42.4], [127.2, 43.0]], 4, 0.22], [[[130.6, 33.2], [131.2, 33.4]], 3, 0.18], [[[131.5, 34.4], [132.5, 34.8]], 3, 0.16]);
-const PEAKS = [[128.08, 42.0, 0.6, 4], [129.2, 41.75, 0.38, 3], [126.2, 40.0, 0.25, 3], [128.15, 38.65, 0.32, 3], [128.47, 38.12, 0.32, 2.5], [128.6, 37.8, 0.2, 2.5], [128.92, 37.1, 0.25, 3], [128.48, 36.95, 0.22, 2.5], [127.87, 36.54, 0.2, 2.5], [127.75, 35.86, 0.22, 2.5], [127.73, 35.34, 0.38, 3.5], [128.12, 35.82, 0.18, 2], [126.99, 35.13, 0.15, 2], [127.2, 36.35, 0.12, 2], [128.7, 36.02, 0.15, 2], [126.98, 37.66, 0.1, 1.5], [127.5, 40.6, 0.18, 9]];
+const PEAKS = [[120.62, 36.2, 0.28, 2.2], [121.7, 37.2, 0.18, 2.5], [128.08, 42.0, 0.6, 4], [129.2, 41.75, 0.38, 3], [126.2, 40.0, 0.25, 3], [128.15, 38.65, 0.32, 3], [128.47, 38.12, 0.32, 2.5], [128.6, 37.8, 0.2, 2.5], [128.92, 37.1, 0.25, 3], [128.48, 36.95, 0.22, 2.5], [127.87, 36.54, 0.2, 2.5], [127.75, 35.86, 0.22, 2.5], [127.73, 35.34, 0.38, 3.5], [128.12, 35.82, 0.18, 2], [126.99, 35.13, 0.15, 2], [127.2, 36.35, 0.12, 2], [128.7, 36.02, 0.15, 2], [126.98, 37.66, 0.1, 1.5], [127.5, 40.6, 0.18, 9]];
 const LAKES = [['흥개호', 132.3, 45.0, 3.2], ['경박호', 128.95, 43.88, 1.1], ['천지', 128.06, 41.99, 1.1], ['장진호', 127.25, 40.42, 1.4], ['부전호', 127.6, 40.62, 1.2], ['화진포', 128.44, 38.47, 0.8], ['경포호', 128.9, 37.79, 0.85], ['소양호', 127.88, 37.95, 1.3], ['충주호', 128.05, 37.0, 1.3], ['대청호', 127.5, 36.42, 1.1], ['안동호', 128.85, 36.65, 1.0], ['우포늪', 128.42, 35.55, 0.9]];
 const RANGES_XY = RANGES.map(r => [toXY(r[0]), r[1], r[2]]);
 const PEAKS_XY = PEAKS.map(p => { const q = ll(p[0], p[1]); return [q[0], q[1], p[2], p[3]]; });
@@ -364,7 +379,8 @@ const RAWGAZ = [
 ['한강',127.1,37.55,'r'],['임진강',126.9,37.9,'r'],['대동강',125.75,39.0,'r'],['청천강',125.9,39.6,'r'],['금강',127.1,36.4,'r'],['영산강',126.65,35.0,'r'],['섬진강',127.6,35.2,'r'],['낙동강',128.5,35.8,'r'],['만경강',126.85,35.8,'r'],['남한강',127.7,37.2,'r'],['북한강',127.6,37.8,'r'],['예성강',126.1,38.2,'r'],
 ['백두',128.1,41.9,'m'],['묘향산',126.2,40.0,'m'],['금강산',128.15,38.65,'m'],['설악',128.4,38.1,'m'],['태백',128.9,37.1,'m'],['소백',128.4,36.9,'m'],['속리산',127.8,36.55,'m'],['계룡산',127.2,36.35,'m'],['지리산',127.7,35.35,'m'],['덕유산',127.75,35.85,'m'],['한라',126.55,33.38,'m'],['오대산',128.6,37.8,'m'],['치악산',128.05,37.35,'m'],['가야산',128.1,35.8,'m'],['무등산',126.99,35.13,'m'],['월출산',126.7,34.75,'m'],['팔공산',128.7,36.0,'m'],['북한산',126.98,37.65,'m'],['마니산',126.45,37.6,'m'],['개마',127.6,40.5,'m'],
 ['평양',125.75,38.95,'c'],['개성',126.55,37.97,'c'],['한성',126.98,37.55,'c'],['부여',126.9,36.28,'c'],['웅진',127.12,36.46,'c'],['익산',126.95,35.95,'c'],['전주',127.15,35.82,'c'],['나주',126.71,35.02,'c'],['경주',129.2,35.85,'c'],['금관',128.88,35.23,'c'],['대가야',128.26,35.73,'c'],['안동',128.73,36.57,'c'],['상주',128.16,36.41,'c'],['충주',127.93,36.97,'c'],['원주',127.95,37.34,'c'],['춘천',127.73,37.88,'c'],['강릉',128.9,37.75,'c'],['삼척',129.17,37.45,'c'],['울진',129.4,37.0,'c'],['포항',129.37,36.03,'c'],['울산',129.3,35.55,'c'],['부산',129.07,35.18,'c'],['진주',128.1,35.18,'c'],['창원',128.6,35.23,'c'],['대구',128.6,35.87,'c'],['청주',127.49,36.64,'c'],['천안',127.15,36.8,'c'],['수원',127.0,37.27,'c'],['인천',126.7,37.45,'c'],['강화',126.48,37.75,'c'],['해주',125.7,38.04,'c'],['사리원',125.75,38.5,'c'],['원산',127.45,39.15,'c'],['함흥',127.55,39.9,'c'],['길주',129.3,40.95,'c'],['철원',127.3,38.15,'c'],['여수',127.7,34.75,'c'],['목포',126.4,34.8,'c'],['군산',126.7,35.97,'c'],['태안',126.3,36.75,'c'],['아산',127.0,36.78,'c'],['정읍',126.85,35.57,'c'],['남원',127.39,35.42,'c'],['영주',128.62,36.82,'c'],['제천',128.2,37.13,'c'],['양양',128.62,38.07,'c'],['안주',125.65,39.6,'c'],['선천',125.1,39.8,'c'],['황주',125.78,38.65,'c'],['곡산',126.4,38.75,'c'],['낙랑',125.9,39.15,'c'],['탐라',126.5,33.45,'c'],['미추홀',126.65,37.45,'c'],['서라벌',129.2,35.8,'c'],['사비',126.92,36.28,'c'],
-['요동',123.18,41.27,'c'],['안시',122.6,40.85,'c'],['비사',121.65,39.05,'c'],['건안',122.25,40.3,'c'],['신성',123.9,41.85,'c'],['개모',123.55,41.6,'c'],['오골',124.05,40.45,'c'],['국내',126.18,41.12,'c'],['졸본',125.4,41.3,'c'],['부여성',125.3,44.25,'c'],['길림',126.55,43.85,'c'],['용천',129.5,44.1,'c'],['책성',130.3,42.9,'c'],['해삼위',131.9,43.1,'c'],['연길',129.5,42.9,'c'],['목단',129.6,44.6,'c'],['심양',123.43,41.8,'c'],['장령',124.9,42.6,'c'],['송원',125.0,45.15,'c'],['아십하',126.65,45.7,'c'],['솔빈',131.9,44.3,'c'],['동경',129.75,42.35,'c'],['숙신',128.5,45.5,'c'],['읍루',131.2,45.9,'c'],['물길',127.6,44.8,'c'],['대마',129.3,34.4,'c'],['일기',129.72,33.78,'c'],['나노쓰',130.4,33.6,'c'],['쓰쿠시',130.6,33.3,'c'],['아카마',130.94,33.97,'c'],['하기',131.4,34.4,'c'],['요하',122.6,41.5,'r'],['송화강',126.6,44.5,'r'],['목단강',129.5,45.0,'r'],['혼강',125.8,41.6,'r'],['천산',123.0,40.6,'m'],['장광재령',128.6,44.3,'m'],['완다산',131.4,45.3,'m'],['용강',126.0,42.2,'m']
+['요동',123.18,41.27,'c'],['안시',122.6,40.85,'c'],['비사',121.65,39.05,'c'],['건안',122.25,40.3,'c'],['신성',123.9,41.85,'c'],['개모',123.55,41.6,'c'],['오골',124.05,40.45,'c'],['국내',126.18,41.12,'c'],['졸본',125.4,41.3,'c'],['부여성',125.3,44.25,'c'],['길림',126.55,43.85,'c'],['용천',129.5,44.1,'c'],['책성',130.3,42.9,'c'],['해삼위',131.9,43.1,'c'],['연길',129.5,42.9,'c'],['목단',129.6,44.6,'c'],['심양',123.43,41.8,'c'],['장령',124.9,42.6,'c'],['송원',125.0,45.15,'c'],['아십하',126.65,45.7,'c'],['솔빈',131.9,44.3,'c'],['동경',129.75,42.35,'c'],['숙신',128.5,45.5,'c'],['읍루',131.2,45.9,'c'],['물길',127.6,44.8,'c'],['등주',120.75,37.75,'c'],['봉래',120.95,37.7,'c'],['위해',122.1,37.45,'c'],['문등',122.0,37.15,'c'],['연대',121.4,37.48,'c'],['래양',120.7,36.95,'c'],['즉묵',120.5,36.4,'c'],['해양',121.15,36.72,'c'],['성산',122.55,37.3,'c'],['노산',120.62,36.18,'m'],['곤유산',121.7,37.2,'m'],
+['대마',129.3,34.4,'c'],['일기',129.72,33.78,'c'],['나노쓰',130.4,33.6,'c'],['쓰쿠시',130.6,33.3,'c'],['아카마',130.94,33.97,'c'],['하기',131.4,34.4,'c'],['요하',122.6,41.5,'r'],['송화강',126.6,44.5,'r'],['목단강',129.5,45.0,'r'],['혼강',125.8,41.6,'r'],['천산',123.0,40.6,'m'],['장광재령',128.6,44.3,'m'],['완다산',131.4,45.3,'m'],['용강',126.0,42.2,'m']
 ];
 let GAZ = null; const KIND = {};
 function gaz() { if (!GAZ) GAZ = RAWGAZ.map(g => { const p = ll(g[1], g[2]); KIND[g[0]] = g[3]; return [g[0], p[0], p[1]]; }); return GAZ; }
@@ -406,7 +422,7 @@ function genTerrain(seed) {
     const sx = x + 0.5 + (nz2(x * 0.17 / SC, y * 0.17 / SC) - 0.5) * 3.6 * SC, sy = y + 0.5 + (nz2(x * 0.17 / SC + 40, y * 0.17 / SC + 9) - 0.5) * 3.6 * SC;
     const isF = inPoly(sx, sy, FOREIGN) || FOREIGN2.some(p => inPoly(sx, sy, p));
     foreign[i] = isF ? 1 : 0;
-    land[i] = (inPoly(sx, sy, MAIN) || inPoly(sx, sy, MANCH) || inPoly(x + 0.5, y + 0.5, JEJU) || JAPAN.some(pp => inPoly(x + 0.5 + (sx - x - 0.5) * 0.3, y + 0.5 + (sy - y - 0.5) * 0.3, pp)) || isF) ? 1 : 0;
+    land[i] = (inPoly(sx, sy, MAIN) || inPoly(sx, sy, MANCH) || inPoly(sx, sy, SHANDONG) || inPoly(x + 0.5, y + 0.5, JEJU) || JAPAN.some(pp => inPoly(x + 0.5 + (sx - x - 0.5) * 0.3, y + 0.5 + (sy - y - 0.5) * 0.3, pp)) || isF) ? 1 : 0;
     korea[i] = inPoly(x + 0.5, y + 0.5, MAIN) ? 1 : 0;
   }
   const lake = new Uint8Array(N);
@@ -538,6 +554,7 @@ function pickSpec(x, y) {
   e /= n || 1; fo /= n || 1; fe /= n || 1; const r = rnd();
   if (lon > 129.15 && lat < 35.6 && lat > 32.8 && !(lon > 126 && lon < 127.1 && lat < 33.7)) return r < 0.6 ? 'silver' : (r < 0.8 ? 'salt' : 'fish');
   if (lat < 33.8) return r < 0.5 ? 'horse' : 'tangerine';
+  if (lon < 123.0 && lat < 38.3) return r < 0.4 ? 'silk' : (r < 0.7 ? 'salt' : (r < 0.85 ? 'pottery' : 'fish'));
   if (lat > 42.6 && fo > 0.5 && r < 0.5) return 'fur';
   if (lat > 41.5 && fe > 0.45 && r < 0.35) return 'horse';
   if (T.cdist[i] <= 3 && r < 0.75) return rnd() < 0.5 ? 'salt' : 'fish';
@@ -553,11 +570,13 @@ const CULTURES = {
   east: { name: '신라풍', lm: '첨성대', lmd: '별을 살피는 돌탑. 농사 때를 잘 맞춘다.' },
   gaya: { name: '가야풍', lm: '제철 용광로', lmd: '쇠를 녹이는 큰 가마. 철과 무기가 넉넉해진다.' },
   steppe: { name: '말갈풍', lm: '천신 제단', lmd: '하늘에 제사 지내는 장대 제단. 군사의 사기를 돋운다.' },
-  wa: { name: '왜풍', lm: '신사', lmd: '붉은 도리이가 선 사당. 뱃사람이 무사 귀환을 빈다.' }
+  wa: { name: '왜풍', lm: '신사', lmd: '붉은 도리이가 선 사당. 뱃사람이 무사 귀환을 빈다.' },
+  hua: { name: '중원풍', lm: '패루', lmd: '붉은 기둥에 기와를 얹은 큰 문. 오가는 상인이 모여든다.' }
 };
 function cultureAt(x, y) {
   const lat = GEO.LAT0 - y / H * (GEO.LAT0 - GEO.LAT1), lon = GEO.LON0 + x / W * (GEO.LON1 - GEO.LON0);
   if (lon > 129.15 && lat < 35.7) return 'wa';
+  if (lon < 123.0 && lat < 38.3) return 'hua';
   if (lat > 42.4 && lon > 126.6) return 'steppe';
   if (lat > 38.4) return 'north';
   if (lat < 36.8 && lon > 128.6) return 'east';
@@ -604,12 +623,14 @@ function findSite(x, y, minR, maxR, o) {
 function setsOf(f) { return S.byFac.get(f.id) || []; }
 function rebuildByFac() { S.byFac = new Map(); for (const s of S.sets.values()) { if (!S.byFac.has(s.fid)) S.byFac.set(s.fid, []); S.byFac.get(s.fid).push(s); } }
 
-function init(seed, preset) {
+function init(seed, preset, wseed) {
   if (!T || T.seed !== (seed || 7)) { T = genTerrain(seed || 7); T.seed = seed || 7; }
+  setSeed(wseed == null ? Math.floor(Math.random() * 1e9) : wseed);
   S = { year: 0, season: 0, timer: 0, sets: new Map(), facs: new Map(), armies: [], humans: [], fx: [], zones: [], log: [], logSeq: 0, sidc: 0, fidc: 0, aidc: 0, used: new Set(), genUsed: new Set(), kingUsed: new Set(), news: [], nidc: 0, claim: new Int32Array(W * H).fill(-1), owner: new Int16Array(W * H).fill(-1), ownerSet: new Int32Array(W * H).fill(-1), _best: new Float32Array(W * H), byFac: new Map(), weather: { mode: 'natural', ev: null, drought: 0, mult: 1 }, hist: [], ver: 0 };
   S.wallG = new Int32Array(W * H).fill(-1); S.wallSeg = new Int32Array(W * H).fill(-1); S.wallHp = new Float32Array(W * H);
   SEA.clear(); S.walls = new Map(); S.segs = new Map(); S.widc = 0; S.sgidc = 0; S.wallVer = 0; FF.cache.clear();
   { const B = newFaction('도적'); B.traits = []; B.bandit = true; B.color = '#2a2a2a'; B.hue = 0; B.ag = 1; B.culture = 'steppe'; S.bid = B.id; }
+  S.ops = []; S.opidc = 0; S.opHist = []; S.razed = {};
   S.steles = []; S.stidc = 0; S.talUsed = new Set(); S.admUsed = new Set(); S.nbs = []; S.wrecks = []; S.absurd = []; S.sfx = []; S.ships = []; S.shidc = 0; S.beasts = []; S.bidc = 0; S.caravans = []; S.cidc = 0; S.clock = 0; S.tradeYear = 0; S.tradeLast = 0; S.goodVol = {};
   if (preset !== 'empty') {
     const starts = [[123.2, 41.3], [126.2, 41.25], [125.4, 43.9], [129.5, 44.2], [126.6, 45.5], [130.3, 42.95], [131.8, 43.35], [123.4, 42.6], [128.0, 43.4], [122.3, 40.2], [124.5, 45.6], [130.8, 45.8], [130.45, 33.55], [131.4, 34.3], [129.3, 34.4], [125.7, 39.0], [127.0, 37.5], [128.6, 35.9], [126.9, 36.3], [126.9, 35.0], [129.2, 35.8], [127.5, 39.9], [128.8, 37.7], [125.8, 38.1], [127.9, 36.4], [128.9, 35.3], [127.6, 37.1], [126.5, 37.4], [127.7, 35.6], [129.1, 36.6], [126.4, 36.5], [127.3, 38.6]];
@@ -966,7 +987,8 @@ function warYear(f) {
   for (const k of Object.keys(f.war)) {
     const o = S.facs.get(+k); if (!o || o.bandit) { delete f.war[k]; continue; } if (f.id > o.id) continue;
     const yrs = S.year - f.war[k]; const ex = yrs * 0.06 + (f.rank === 3 && f.loyalty < 40 ? 0.12 : 0) + (o.rank === 3 && o.loyalty < 40 ? 0.12 : 0);
-    if (yrs >= 2 && rnd() < (0.06 + ex + (ft(f, 'peaceful') || ft(o, 'peaceful') ? 0.06 : 0) - (ft(f, 'warlike') && ft(o, 'warlike') ? 0.03 : 0)) * ((livingTalent(f, 'dip') || livingTalent(o, 'dip')) ? 1.5 : 1)) makePeace(f, o);
+    const opOn = S.ops.some(op => !op.done && op.kind !== 'colony' && ((op.fid === f.id && op.tfid === o.id) || (op.fid === o.id && op.tfid === f.id))); // 큰 작전이 진행 중이면 화친을 미룬다
+    if (yrs >= 2 && rnd() < (opOn ? 0.35 : 1) * (0.06 + ex + (ft(f, 'peaceful') || ft(o, 'peaceful') ? 0.06 : 0) - (ft(f, 'warlike') && ft(o, 'warlike') ? 0.03 : 0)) * ((livingTalent(f, 'dip') || livingTalent(o, 'dip')) ? 1.5 : 1)) makePeace(f, o);
   }
   for (const k of Object.keys(f.truce)) if (f.truce[k] <= S.year) delete f.truce[k];
 }
@@ -1027,7 +1049,7 @@ function facStep(f) {
     if (S.season === 2 && f.treasury >= 160 && S.sets.size < 240) buildOutpost(f, sets);
     if (S.season === 1 && f.treasury >= (ft(f, 'build') ? 560 : 800) && rnd() < (ft(f, 'build') ? 0.3 : 0.15)) planWall(f, sets);
     if (S.season === 0 && f.treasury >= 220 && f.castles < Math.floor(f.n / 3) + 1 && S.sets.size < 220) buildCastle(f, sets);
-  }
+  } else if (f.rank >= 1 && sets.some(o => o.yard)) navyFac(f, sets); // 조선소를 가진 연맹·섬나라도 배를 부린다
 }
 const TALENT_NAMES = { pol: ['을파소', '정도전', '최승로', '성충', '명림답부', '창조리', '김후직', '이규보', '정약용', '이이', '유성룡'], dip: ['서희', '김춘추', '이예', '신숙주', '설인귀', '박제상', '강수', '최치원', '을지문덕의 아우'], mil: ['연개소문', '을지문덕', '계백', '김유신', '양만춘', '강감찬', '최영', '이순신', '척준경', '권율', '대조영'] };
 const TALENT_TYPES = { pol: '정치', dip: '외교', mil: '군사' };
@@ -1068,7 +1090,7 @@ function steleConquered(t, F) {
 }
 function kingYear(f) {
   const k = f.king; if (!k) return; k.age++;
-  if (rnd() < 0.0000001) { const how = pick(ABSURD_KING); const nm = k.name; kingFall(f, nm + '이(가) ' + how, '황당한 죽음 · ' + how); S.absurd.unshift({ y: S.year, msg: f.base + ' 왕국의 ' + nm + '이(가) ' + how }); const [ax, ay] = capXY(f); news('absurd', f.base + ' 왕국 ' + nm + ', 어이없는 최후', f.base + ' 왕국의 ' + nm + '이(가) ' + how + ' 온 나라가 할 말을 잃었다.', ax, ay); return; } const g = f.gov; const [cx, cy] = capXY(f);
+  if (rnd() < 1 - Math.pow(1 - ABSURD_P, 4)) { const how = pick(ABSURD_KING); const nm = k.name; kingFall(f, nm + '이(가) ' + how, '황당한 죽음 · ' + how); S.absurd.unshift({ y: S.year, msg: f.base + ' 왕국의 ' + nm + '이(가) ' + how }); const [ax, ay] = capXY(f); news('absurd', f.base + ' 왕국 ' + nm + ', 어이없는 최후', f.base + ' 왕국의 ' + nm + '이(가) ' + how + ' 온 나라가 할 말을 잃었다.', ax, ay); return; } const g = f.gov; const [cx, cy] = capXY(f);
   if (g === 'despot' && f.loyalty < 30 && rnd() < 0.12) { f.gov = 'junta'; crown(f, '무신정변으로 쫓겨남'); f.loyalty = 45; initPol(f); log('장군들이 궁을 에워싸 ' + f.base + ' 왕국의 전제왕정이 무너졌다. 무신정권이 들어섰다.', 'epic'); news('coup', f.base + ' 왕국, 무신정변', '장군들이 궁을 에워싸 전제왕정이 무너졌다. ' + f.king.name + '을(를) 앞세운 무신정권이 들어섰다.', cx, cy); return; }
   if (g === 'junta' && rnd() < (f.loyalty < 50 ? 0.04 : 0.015)) { const old = k.name; crown(f, '정변으로 실각'); f.loyalty = Math.max(0, f.loyalty - 10); log(f.base + ' 왕국에서 무신정변이 일어나 권신이 바뀌었다.', 'bad'); news('coup', f.base + ' 왕국, 권신 교체', old + ' 세력이 쫓겨나고 ' + f.king.name + '이(가) 실권을 쥐었다.', cx, cy); return; }
   if (rnd() < Math.max(0, k.age - 45) * 0.012) {
@@ -1348,11 +1370,13 @@ function aiWar() {
   for (const f of S.facs.values()) {
     if (f.bandit) continue;
     const sets = setsOf(f); if (!sets.length) continue;
-    const out = S.armies.filter(a => a.fid === f.id).length; f.armies = out;
+    let out = S.armies.filter(a => a.fid === f.id).length; f.armies = out;
     const maxA = (f.rank === 3 ? 2 + Math.floor(f.n / 3) : (f.rank === 2 ? 2 : 1)) + Math.min(2, Math.floor((f.treasury || 0) / 300));
     if (out >= maxA) continue;
+    // 작전계획: 혼자서는 못 떨어뜨릴 큰 성을 여러 군이 모여 사방에서 친다
+    { const nOp = planJointOp(f, sets, maxA - out); if (nOp) { out += nOp; f.armies = out; if (out >= maxA) continue; } }
     const ag = aggr(f); const am = armyMult(f);
-    const cands = sets.filter(s => s.cd <= 0 && !s.build && (s.outpost ? (s.post === 'atk' && s.garrison >= 22) : (s.castle ? (s.garrison >= 34 && f.rank >= 3) : s.pop >= (f.rank === 3 ? 50 : 22)))).sort(() => rnd() - 0.5);
+    const cands = sets.filter(s => s.cd <= 0 && !s.build && (s.outpost ? (s.post === 'atk' && s.garrison >= 22) : (s.castle ? (s.garrison >= 34 && f.rank >= 3) : s.pop >= (f.rank === 3 ? 50 : 22)))); shuffle(cands);
     let launched = 0;
     for (const s of cands) {
       if (out + launched >= maxA) break;
@@ -1428,15 +1452,16 @@ function fxClash(x, y, n, dmg) {
   if (rnd() < 0.5) S.fx.push({ t: 'dust', x: x + (rnd() - 0.5), y: y + (rnd() - 0.5), age: 0, life: 1.2, r: 0.6 + rnd() * 0.6 });
   if (dmg >= 0.5) S.fx.push({ t: 'dmg', x: x + (rnd() - 0.5), y: y - 0.6, age: 0, life: 1.1, v: Math.round(dmg) });
 }
-function battle(a, t) {
+function battleCore(a, t) {
   const s0 = a.size;
   const F = S.facs.get(a.fid), TF = S.facs.get(t.fid); if (!F) { a.state = 'dead'; return; }
   const who = a.cmd.title + ' ' + a.cmd.name;
   let asup = 0; const aL = []; for (const o of S.sets.values()) if (o.fid === a.fid && o.outpost && o.post === 'atk' && o.garrison > 10 && Math.hypot(o.x - t.x, o.y - t.y) < 14) { asup += o.garrison * 0.35; aL.push(o); }
   let dsup = 0; const dL = []; for (const o of S.sets.values()) if (o.id !== t.id && o.fid === t.fid && o.castle && o.garrison > 6 && Math.hypot(o.x - t.x, o.y - t.y) < 14) { dsup += o.garrison * (o.post === 'def' ? 0.6 : 0.4); dL.push(o); }
+  dsup *= (a.dsupM == null ? 1 : a.dsupM); // 양동군이 이웃 성의 원군을 묶어 두면 줄어든다
   for (const o of aL) o.garrison *= 0.8; for (const o of dL) o.garrison *= 0.8;
   const mor = (0.6 + 0.5 * clamp(a.morale / 100, 0, 1)) * logi(a), comp = (1 + 0.7 * (a.hcav != null ? a.hcav : a.cav * 0.4) * (t.wall >= 2 ? 0.3 : 1) * (T.elev[t.cy * W + t.cx] > 0.45 ? 0.35 : 1) + 0.25 * (a.lcav != null ? a.lcav : a.cav * 0.6) + 0.1 * a.arc) * vetAtk(a);
-  const A = asup + a.size * (a.kind === 'conquer' ? 1.15 : 1) * comp * mor * a.cmd.skill * (ft(F, 'martial') ? 1.12 : 1) * (gt(a.cmd, 'siege') ? 1.15 : 1) * ((F.treasury > 0 || F.rank < 3) ? 1 : 0.8) * (0.95 + rnd() * 0.15);
+  const A = asup + (a.jointM || 1) * a.size * (a.kind === 'conquer' ? 1.15 : 1) * comp * mor * a.cmd.skill * (ft(F, 'martial') ? 1.12 : 1) * (gt(a.cmd, 'siege') ? 1.15 : 1) * ((F.treasury > 0 || F.rank < 3) ? 1 : 0.8) * (0.95 + rnd() * 0.15);
   const D = defend(t) * (0.9 + rnd() * 0.3) + dsup;
   S.fx.push({ t: 'flash', x: t.x, y: t.y, age: 0, life: 0.9, win: A > D }); S.fx.push({ t: 'shock', x: t.x, y: t.y, age: 0, life: 0.7 }); fxClash(t.x, t.y, 8, 0); sfx('bigclash', t.x, t.y);
   a.cmd.battles = (a.cmd.battles || 0) + 1; const bigSiege = (a.size0 || a.size) >= 40 || D >= 60;
@@ -1459,7 +1484,7 @@ function battle(a, t) {
       if (a.size >= 12 || t.pop > 40) log(F.base + '의 ' + who + '이(가) ' + setName(t) + '을(를) 약탈했다.', 'war');
       if (bigSiege) news('war', setName(t) + ' 공방전, ' + F.base + ' 승리', F.base + '의 ' + who + '이(가) ' + setName(t) + '의 방어를 무너뜨리고 성안을 약탈했다.', t.x, t.y);
     }
-    if (t.pop < 3) destroySettlement(t, setName(t) + '이(가) 불타 사라졌다.');
+    if (t.pop < 3) { S.razed[t.id] = a.fid; destroySettlement(t, setName(t) + '이(가) 불타 사라졌다.'); }
   } else {
     a.size = Math.max(0, a.size - Math.min(a.size * 0.7, D * 0.6 * vetDef(a) * equipDef(a))); a.eq = Math.max(30, (a.eq || 100) - 4); t.pop -= Math.min(t.pop * 0.08, a.size * 0.3); t.morale = Math.min(100, t.morale + 6);
     if (a.size >= 10 || t.pop > 40) log(setName(t) + '이(가) ' + F.base + '의 ' + who + '의 공격을 막아냈다.', 'good');
@@ -1469,6 +1494,35 @@ function battle(a, t) {
   }
   if (a.size < 1 && rnd() < (a.cmd.king ? 0.45 : 0.65)) killGeneral(a, setName(t) + ' 성 아래 (군이 괴멸)');
   if (a.size < 1) a.state = 'dead'; else if (A > D) decideNext(a); else a.state = 'return';
+  return A > D;
+}
+// 같은 성을 에워싼 같은 나라 군대는 한꺼번에 들이친다 (합동 공격 · 협공)
+function battle(a, t) {
+  const F = S.facs.get(a.fid); const op = opOf(a);
+  const feintOn = !!(op && op.feint && S.armies.some(x => x.id === op.feint && (x.state === 'march' || x.state === 'siege' || x.state === 'melee')));
+  a.dsupM = feintOn ? 0.5 : 1;
+  const J = S.armies.filter(b => b !== a && b.fid === a.fid && b.state === 'siege' && b.tid === t.id && b.size >= 1 && dist(b, t) < 3.2);
+  if (!J.length) { a.jointM = 1; battleCore(a, t); a.dsupM = 1; return; }
+  const G = [a].concat(J); const tot = G.reduce((x, b) => x + b.size, 0); const tn = setName(t);
+  const wav = (k, d0) => G.reduce((x, b) => x + (b[k] == null ? d0 : b[k]) * b.size, 0) / tot;
+  const keep = { size: a.size, hcav: a.hcav, lcav: a.lcav, cav: a.cav, arc: a.arc, morale: a.morale, supply: a.supply, eq: a.eq, vet: a.vet, mf: a.mf };
+  a.hcav = wav('hcav', 0); a.lcav = wav('lcav', 0); a.cav = wav('cav', 0); a.arc = wav('arc', 0.2); a.morale = wav('morale', 70); a.supply = wav('supply', 100); a.eq = wav('eq', 100); a.mf = wav('mf', 0); a.vet = Math.round(wav('vet', 0));
+  const nSec = sectorsOf(G, t); a.jointM = flankM(G.length, nSec);
+  const m0 = a.morale, e0 = a.eq, jm = a.jointM; a.size = tot;
+  const won = battleCore(a, t);
+  const ratio = clamp(a.size / tot, 0, 1), dm = a.morale - m0, de = (a.eq == null ? 100 : a.eq) - e0, dead = a.state === 'dead';
+  Object.assign(a, keep); a.size = keep.size * ratio; a.morale = clamp(keep.morale + dm, 0, 100); a.eq = clamp((keep.eq == null ? 100 : keep.eq) + de, 30, 150); a.jointM = 1; a.dsupM = 1;
+  if (dead) a.state = 'dead'; else if (a.size < 1) a.size = 1;
+  for (const b of J) {
+    b.size *= ratio; b.morale = clamp(b.morale + dm, 0, 100); b.eq = clamp((b.eq == null ? 100 : b.eq) + de, 30, 150);
+    if (dead || b.size < 1) { b.state = 'dead'; continue; }
+    addXp(b, won ? 14 : 6); if (won) b.cmd.wins = (b.cmd.wins || 0) + 1; else b.cmd.losses = (b.cmd.losses || 0) + 1;
+    if (won) decideNext(b); else { b.state = 'return'; if (deathRoll(b, 0.08, 1 - ratio)) killGeneral(b, tn + ' 협공'); }
+  }
+  if (F && tot >= 20) {
+    const msg = F.base + '의 ' + G.length + '개 군 ' + Math.round(tot) + '명이 ' + nSec + '방향에서 ' + tn + '을(를) 협공했다 (협공 +' + Math.round((jm - 1) * 100) + '%' + (feintOn ? ' · 양동으로 원군 묶음' : '') + '). ' + (won ? '성을 무너뜨렸다.' : '그러나 성벽을 넘지 못하고 물러났다.');
+    log(msg, 'war'); if (tot >= 60 || op) news('war', tn + ' 협공' + (won ? ' 성공' : ' 실패'), msg, t.x, t.y);
+  }
 }
 function stepToward(a, tx, ty, v) {
   const ang = Math.atan2(ty - a.y, tx - a.x);
@@ -1493,15 +1547,22 @@ function updateArmies(dt) {
     if (a.supply < 25) a.morale -= 2.2 * dt; else if (a.supply > 75 && a.morale < 85 + 3 * (a.vet || 0)) a.morale += 0.5 * dt;
     if ((a.eq || 100) > 115 && a.morale < 92) a.morale += 0.3 * dt; else if ((a.eq || 100) < 60) a.morale -= 0.6 * dt;
     if (a.supply <= 0) a.size = Math.max(1, a.size - a.size * 0.01 * dt);
-    if ((a.state === 'march' || a.state === 'hold' || a.state === 'return') && F0) {
+    if ((a.state === 'march' || a.state === 'hold' || a.state === 'return' || a.state === 'muster') && F0) {
       let foe = null;
       for (const b of S.armies) { if (b === a || b.fid === a.fid || b.state === 'dead' || b.state === 'melee' || b.state === 'embark') continue; const rr = (a.hidden || b.hidden) ? 5 : 1.8; if (Math.abs(b.x - a.x) > rr || Math.abs(b.y - a.y) > rr) continue; if (!isFoe(F0, b.fid)) continue; if (b.hidden && !a.hidden && b.state !== 'hold') continue; if (a.state === 'return' && b.state === 'return') continue; foe = b; break; }
       if (foe) { startMelee(a, foe); continue; }
     }
     if (a.state === 'melee') { meleeStep(a, dt); continue; }
-    if (a.morale < (gt(a.cmd, 'coward') ? 35 : 15) && (a.state === 'march' || a.state === 'siege' || a.state === 'hold' || a.state === 'breach' || a.state === 'blockade')) { a.state = 'return'; if (F0 && a.size >= 14) log(F0.base + '의 ' + a.cmd.title + ' ' + a.cmd.name + '이(가) 군량과 사기를 잃고 군을 물렸다.', 'bad'); continue; }
+    if (a.morale < (gt(a.cmd, 'coward') ? 35 : 15) && (a.state === 'march' || a.state === 'siege' || a.state === 'hold' || a.state === 'breach' || a.state === 'blockade' || a.state === 'muster')) { a.state = 'return'; if (F0 && a.size >= 14) log(F0.base + '의 ' + a.cmd.title + ' ' + a.cmd.name + '이(가) 군량과 사기를 잃고 군을 물렸다.', 'bad'); continue; }
     const ce = T.elev[Math.floor(a.y) * W + Math.floor(a.x)] || 0;
     const spd = (1 + 0.02 * (a.vet || 0)) * 3 * (0.85 + 0.8 * (a.lcav != null ? a.lcav : a.cav) + 0.3 * (a.hcav || 0)) * (a.supply < 20 ? 0.8 : 1) * (1 - clamp((ce - 0.45) * 1.5, 0, 0.45)) * (ft(F0, 'horse') ? 1.1 : 1) * dt;
+    if (a.state === 'march' && a.op && a.rx != null) {
+      // 작전: 먼저 제 방향의 집결지로 가서 다른 부대를 기다린다
+      const op = opOf(a);
+      if (op && op.stage === 'muster') { if (Math.hypot(a.rx - a.x, a.ry - a.y) < 1.3) { a.state = 'muster'; continue; } if (!armyGo(a, a.rx, a.ry, spd) || a.stuck > 40) { a.state = 'muster'; a.stuck = 0; } continue; }
+      a.rx = null;
+    }
+    if (a.state === 'muster') { const op = opOf(a); if (!op || op.stage === 'assault') { a.state = 'march'; a.rx = null; a.stuck = 0; } continue; }
     if (a.state === 'march' && a.kind === 'hunt') {
       const e = S.armies.find(x => x.id === a.huntId);
       if (!e || e.state === 'dead' || e.state === 'embark' || dist(a, e) > 40) { a.kind = 'conquer'; decideNext(a); continue; }
@@ -1538,7 +1599,7 @@ function updateArmies(dt) {
     } else if (a.state === 'siege') {
       const t = S.sets.get(a.tid); if (!t) { a.state = 'return'; continue; }
       if (t.fid === a.fid) { if (a.fid !== S.bid) decideNext(a); else a.state = 'return'; continue; }
-      a.sT += dt; if (a.sT >= 0.9) { a.sT -= 0.9; skirmish(a, t); a.rounds--; if (a.size < 1) a.state = 'dead'; else if (a.rounds <= 0) battle(a, t); }
+      a.sT += dt; if (a.sT >= 0.9) { a.sT -= 0.9; skirmish(a, t); if (opHold(a, t)) a.rounds = Math.max(1, a.rounds - 1); else a.rounds--; if (a.size < 1) a.state = 'dead'; else if (a.rounds <= 0) battle(a, t); }
     } else if (a.state === 'hold') {
       a.hold -= dt; if (a.camp) { a.rT = (a.rT || 0) + dt; if (a.rT > 1.5) { a.rT = 0; if (interceptCheck(a, F0)) continue; } }
       if (a.hold <= 0) { const wasCamp = a.camp; a.camp = false; if (a.fid === S.bid) { a.state = 'roam'; a.think = 0; } else if (wasCamp) { a.camps = (a.camps || 0) + 1; decideNext(a); } else a.state = 'return'; }
@@ -1619,10 +1680,302 @@ function meleeStep(a, dt) {
   }
 }
 
+// ---------- operations (작전계획: 합동 공격 · 상륙 작전 · 개척 원정) ----------
+const OP_KIND = { joint: '합동 공격', amph: '상륙 작전', colony: '개척 원정' };
+const OP_W = ['백두', '한라', '청룡', '백호', '주작', '현무', '천둥', '벼락', '비룡', '맹호', '철벽', '파도', '해일', '태풍', '은하', '북두', '삼족오', '봉황', '해동', '새벽', '달빛', '무궁', '태백', '불새', '검은매', '흰수리', '쇠뿔', '화살비', '물안개', '동풍'];
+function opName(kind) { const w = pick(OP_W); return kind === 'amph' ? w + ' 상륙작전' : kind === 'colony' ? w + ' 원정' : w + ' 작전'; }
+function opOf(a) { if (!a || !a.op || !S.ops) return null; for (const o of S.ops) if (o.id === a.op) return o; return null; }
+function sigm(x) { return 1 / (1 + Math.exp(-x)); }
+// 공격력 E가 방어력 D의 1.15배를 넘어야 성이 떨어진다. 싸움의 운(±15%)을 감안한 대략의 승산
+function winP(E, D) { return clamp(sigm((E / Math.max(1, D * 1.15) - 1) * 5.5), 0.02, 0.98); }
+function defSupport(t) { let d = 0; for (const o of S.sets.values()) if (o.id !== t.id && o.fid === t.fid && o.castle && o.garrison > 6 && Math.hypot(o.x - t.x, o.y - t.y) < 14) d += o.garrison * (o.post === 'def' ? 0.6 : 0.4); return d; }
+function sectorsOf(pts, t) { const s = new Set(); for (const p of pts) { const an = Math.atan2(p.y - t.y, p.x - t.x); s.add(((Math.floor((an + Math.PI) / (Math.PI / 2)) % 4) + 4) % 4); } return s.size; }
+// 협공 보너스: 방향이 하나 늘 때마다 +12%, 부대가 하나 늘 때마다 +4% (최대 +45%)
+function flankM(nArmies, nSec) { return clamp(1 + 0.12 * Math.max(0, nSec - 1) + 0.04 * Math.max(0, nArmies - 1), 1, 1.45); }
+function planPow(f, size) { return size * 1.2 * (ft(f, 'martial') ? 1.12 : 1) * ((f.treasury > 0 || f.rank < 3) ? 1 : 0.8) * (0.92 + 0.16 * clamp(((f.gdpPc || 0) - 6) / 6, 0, 1)); }
+function opMain(op) { return S.armies.filter(a => a.op === op.id && a.opRole === 'main' && a.state !== 'dead' && a.state !== 'return'); }
+function opLog(op, msg, kind) { op.notes.push({ y: S.year, s: S.season, msg }); if (op.notes.length > 8) op.notes.shift(); log(msg, kind || 'war'); }
+function newOp(f, kind, t, o) { const op = Object.assign({ id: ++S.opidc, fid: f.id, kind, tid: t ? t.id : -1, tname: t ? setName(t) : '', tfid: t ? t.fid : -1, tx: t ? t.x : 0, ty: t ? t.y : 0, name: opName(kind), stage: 'muster', t0: S.clock, y0: S.year, p: 0, pNow: 0, n: 0, size: 0, size0: 0, lead: -1, leadName: '', notes: [], sec: 1 }, o || {}); S.ops.push(op); return op; }
+function opCount(f, kind) { let n = 0; for (const o of S.ops) if (!o.done && o.fid === f.id && (!kind || o.kind === kind)) n++; return n; }
+function opTargeted(tid) { return S.ops.some(o => !o.done && o.tid === tid); }
+function stagePoint(t, from, R) {
+  const dx = from.x - t.x, dy = from.y - t.y, d = Math.hypot(dx, dy) || 1;
+  for (const r of [R, R - 1.5, R + 1.5, R - 3]) { const j = nearestWalk(t.x + dx / d * r, t.y + dy / d * r); if (j >= 0 && T.comp[j] === t.comp) return [j % W + 0.5, ((j / W) | 0) + 0.5]; }
+  return null;
+}
+function armyFrom(f, s, am, ag) {
+  if (s.castle) return s.outpost ? (s.post === 'atk' && s.garrison >= 22 ? Math.floor(s.garrison * 0.6) : 0) : (s.garrison >= 24 ? Math.floor(s.garrison * 0.6 * Math.min(1.4, am)) : 0);
+  if (s.pop < 40) return 0;
+  return Math.floor(Math.min(s.pop * 0.35, s.pop * (0.14 + 0.12 * ag) * am * (f.rank === 3 ? 1.45 : 1.15)));
+}
+function pickLead(arr) { let L = null, ls = -1; for (const a of arr) { const v = (a.cmd.king ? 5 : 0) + (a.cmd.skill || 1) + a.size * 0.002; if (v > ls) { ls = v; L = a; } } return L; }
+// --- 육상 합동 공격 작전 ---
+function planJointOp(f, sets, slots) {
+  if (f.rank < 2 || slots < 2 || !Object.keys(f.war).length) return 0;
+  if (opCount(f, 'joint') >= (f.rank === 3 && f.n >= 12 ? 2 : 1)) return 0;
+  const ag = aggr(f), am = armyMult(f);
+  if (rnd() > 0.3 + 0.4 * ag) return 0;
+  const srcs = []; for (const s of sets) if (s.cd <= 0 && !s.build) { const z = armyFrom(f, s, am, ag); if (z >= 10) srcs.push([s, z]); }
+  if (srcs.length < 2) return 0;
+  const R = 22 + 8 * f.rank; let best = null;
+  for (const t of S.sets.values()) {
+    if (!f.war[t.fid] || t.fid === f.id || opTargeted(t.id)) continue;
+    if (!(t.castle || t.capital || t.pop >= 45 || t.han || t.port)) continue;
+    const near = srcs.filter(([s]) => s.comp === t.comp && dist(s, t) <= R).sort((p, q) => (q[1] / (dist(q[0], t) + 8)) - (p[1] / (dist(p[0], t) + 8))).slice(0, Math.min(4, slots));
+    if (near.length < 2) continue;
+    const D = defend(t) * 1.05 + defSupport(t);
+    const single = winP(planPow(f, near[0][1]), D);
+    let tot = 0; for (const [, z] of near) tot += z;
+    const sec = sectorsOf(near.map(x => x[0]), t);
+    const E = planPow(f, tot) * flankM(near.length, sec);
+    const p = winP(E, D);
+    if (p < single + 0.12) continue; // 한 군으로도 넉넉하면 굳이 합동 작전을 짜지 않는다
+    const val = (t.pop * 2 + (t.castle ? 90 : 0) + (t.capital ? 120 : 0) + t.wealth * 0.3 + (t.port ? 40 : 0)) * (t.han ? 2.5 : 1);
+    const sc = p * val / (near.reduce((x, [s]) => x + dist(s, t), 0) / near.length + 10);
+    if (!best || sc > best.sc) best = { t, near, p, E, D, sc, sec };
+  }
+  if (!best) return 0;
+  if (best.p < clamp(0.62 - 0.28 * ag, 0.38, 0.6)) return 0; // 승산이 낮으면 작전을 미룬다
+  const t = best.t; const tf = S.facs.get(t.fid);
+  const op = newOp(f, 'joint', t, { p: best.p, pNow: best.p, E: best.E, D: best.D, sec: best.sec });
+  const used = [];
+  for (const [s, size] of best.near) {
+    const sp = stagePoint(t, s, 6.5);
+    launch(s, f, 'conquer', size, t); const a = S.armies[S.armies.length - 1];
+    a.op = op.id; a.opRole = 'main'; if (sp) { a.rx = sp[0]; a.ry = sp[1]; }
+    used.push(a);
+  }
+  const L = pickLead(used); op.lead = L.id; op.leadName = L.cmd.title + ' ' + L.cmd.name;
+  // 양동: 군이 셋 이상이면 가장 작은 군이 이웃 고을을 쳐서 적의 원군을 묶는다
+  let feintT = null;
+  if (used.length >= 3 && rnd() < 0.55) {
+    const fa = used.filter(x => x !== L).sort((p, q) => p.size - q.size)[0]; let f2 = null, fd = 1e9;
+    for (const o of S.sets.values()) { if (o.fid !== t.fid || o.id === t.id || o.comp !== t.comp) continue; const d = dist(o, t); if (d < 16 && d < fd && defend(o) < fa.size * 1.6) { fd = d; f2 = o; } }
+    if (f2) { fa.opRole = 'feint'; fa.tid = f2.id; fa.kind = 'raid'; fa.rx = null; feintT = f2; op.feint = fa.id; }
+  }
+  // 별동대: 목표로 들어가는 보급로를 끊는다
+  let cut = false; if (S.roads && rnd() < 0.6) { const before = S.armies.length; tryCutFor(f, sets, t); if (S.armies.length > before) { const c = S.armies[S.armies.length - 1]; c.op = op.id; c.opRole = 'cut'; cut = true; } }
+  const mains = used.filter(a => a.opRole === 'main'); op.n = mains.length; op.size = op.size0 = mains.reduce((x, a) => x + a.size, 0);
+  const msg = f.base + '이(가) ' + op.name + '을(를) 세웠다. ' + (tf ? tf.base + '의 ' : '') + op.tname + '을(를) ' + op.n + '개 군 ' + Math.round(op.size) + '명으로 ' + best.sec + '방향에서 협공한다. 총사령관 ' + op.leadName + ', 예상 성공률 ' + Math.round(op.p * 100) + '%' + (feintT ? ' · 양동군이 ' + setName(feintT) + '을(를) 견제' : '') + (cut ? ' · 별동대가 보급로를 끊음' : '') + '.';
+  opLog(op, msg, 'war'); if (op.size >= 40 || f.rank === 3) news('op', op.name + ' 개시 · ' + op.tname, msg, t.x, t.y);
+  return used.length + (cut ? 1 : 0);
+}
+// 작전 중인 군대는 아직 오는 아군이 있거나 총사령관이 있으면 마지막 돌격을 미룬다
+function opHold(a, t) {
+  const op = opOf(a); if (!op || op.tid !== t.id) return false;
+  if (op.stage !== 'assault') return S.clock - op.t0 < 60; // 아직 집결·상륙 중: 먼저 닿은 군은 에워싸고 기다린다
+  if (S.clock - op.ta > 16) return false;
+  if (S.ships.some(sh => sh.op === op.id && sh.army && !sh.dead)) return true;
+  for (const b of S.armies) {
+    if (b === a || b.op !== op.id || b.opRole !== 'main') continue;
+    if ((b.state === 'march' || b.state === 'breach' || b.state === 'melee' || b.state === 'muster') && dist(b, t) < 20) return true;
+    if (b.id === op.lead && a.id !== op.lead && b.state === 'siege' && b.tid === t.id) return true;
+  }
+  return false;
+}
+// --- 상륙 작전 ---
+function seaNear(x, y, R) { const cx = Math.floor(x), cy = Math.floor(y); let best = -1, bd = 1e9; for (let dy = -R; dy <= R; dy++) for (let dx = -R; dx <= R; dx++) { const xx = cx + dx, yy = cy + dy; if (!inb(xx, yy)) continue; const i = yy * W + xx; if (!T.ocean[i]) continue; const d = dx * dx + dy * dy; if (d < bd) { bd = d; best = i; } } return best; }
+function beachesFor(t, n) {
+  // 목표 둘레에서 뭍에 맞닿은 바다 칸을 서로 떨어지게 골라 여러 갈래로 내린다
+  const out = [], cand = []; const cx = Math.floor(t.x), cy = Math.floor(t.y);
+  for (let dy = -8; dy <= 8; dy++) for (let dx = -8; dx <= 8; dx++) { const x = cx + dx, y = cy + dy; if (!inb(x, y)) continue; const i = y * W + x; if (!T.ocean[i] || T.sdist[i] !== 1) continue; const d = Math.hypot(dx, dy); if (d < 2 || d > 8) continue; const j = nearestWalk(x + 0.5, y + 0.5); if (j < 0 || T.comp[j] !== t.comp) continue; cand.push([i, d]); }
+  cand.sort((p, q) => p[1] - q[1]);
+  for (const [i] of cand) { if (out.length >= n) break; const x = i % W, y = (i / W) | 0; if (out.some(k => Math.hypot(k % W - x, ((k / W) | 0) - y) < 3.5)) continue; out.push(i); }
+  if (!out.length && t.dock >= 0) out.push(t.dock);
+  return out;
+}
+function loadTroops(F, sh, max) {
+  const home = S.sets.get(sh.home); if (!home || home.fid !== F.id) return null;
+  let size = 0; const take = [];
+  const pool = [home].concat(setsOf(F).filter(o => o !== home && o.comp === home.comp && !o.outpost && o.cd <= 0 && dist(o, home) < 11));
+  for (const o of pool) { if (size >= max) break; const can = o.castle ? Math.max(0, o.garrison - 12) * 0.5 : (o.pop >= 45 ? o.pop * 0.28 : 0); const z = Math.min(can, max - size); if (z >= 4) { take.push([o, z]); size += z; } }
+  return size >= 14 ? { size, take } : null;
+}
+function planAmphOp(f, sets) {
+  if (opCount(f, 'amph') >= 1) return false;
+  const idle = S.ships.filter(sh => sh.fid === f.id && sh.type === 'land' && sh.state === 'dock' && !sh.op && !sh.army && !sh.colony && sh.hp >= sh.maxhp * 0.7);
+  if (!idle.length) return false;
+  const war = Object.keys(f.war).length > 0, ag = aggr(f);
+  if (!war && !(ag > 0.45 && (f.island || rnd() < 0.3))) return false;
+  if (rnd() > 0.45 + 0.4 * ag) return false;
+  const loads = []; for (const sh of idle) { const L = loadTroops(f, sh, SHIPS.land.cap); if (L) loads.push([sh, L]); }
+  if (!loads.length) return false;
+  const escorts = S.ships.filter(sh => sh.fid === f.id && sh.type === 'war' && !sh.op && (sh.state === 'dock' || sh.state === 'patrol') && sh.hp > sh.maxhp * 0.6);
+  let best = null;
+  for (const t of S.sets.values()) {
+    if (t.fid === f.id || t.fid === S.bid || t.dock < 0 || opTargeted(t.id)) continue;
+    const tf = S.facs.get(t.fid); if (!tf || f.truce[t.fid] > S.year) continue;
+    const atWar = !!f.war[t.fid], across = !sets.some(o => o.comp === t.comp);
+    if (!atWar && !(across && ag > 0.45)) continue;
+    const L2 = loads.map(([sh, L]) => [sh, L, Math.hypot(t.x - sh.x, t.y - sh.y)]).filter(x => x[2] < 110).sort((p, q) => p[2] - q[2]).slice(0, 6);
+    if (!L2.length) continue;
+    let foeWar = 0; for (const o of S.ships) if (o.type === 'war' && o.fid === t.fid && Math.hypot(o.x - t.x, o.y - t.y) < 35) foeWar++;
+    const nEsc = Math.min(escorts.length, 4);
+    const lossF = clamp(0.14 * foeWar - 0.09 * nEsc, 0, 0.6); // 적 판옥선에 길목에서 잃을 몫
+    const troops = L2.reduce((x, [, L]) => x + L.size, 0);
+    const E = planPow(f, troops) * (1 - lossF) * 0.9 * flankM(L2.length, Math.min(3, L2.length)) + nEsc * 6;
+    const D = defend(t) * 1.05 + defSupport(t);
+    const p = winP(E, D);
+    const val = (t.pop * 2 + t.wealth * 0.2 + (t.capital ? 90 : 0) + (t.port ? 40 : 0) + (t.yard ? 80 : 0)) * (t.han ? 2.5 : 1) * (across ? 2 : 1);
+    const sc = p * val / (L2[0][2] + 20);
+    if (!best || sc > best.sc) best = { t, L2, p, E, D, sc, nEsc, foeWar, lossF };
+  }
+  if (!best) return false;
+  const thr = clamp(0.6 - 0.25 * ag, 0.38, 0.6);
+  if (best.p < thr) { if (best.p > thr - 0.25) f.wantLand = S.year + 3; return false; } // 배가 모자라 승산이 낮으면 상륙선을 더 짓는다
+  const t = best.t, tf = S.facs.get(t.fid);
+  if (!f.war[t.fid]) declareWar(f, tf, '바다를 건너 허를 찌르기로 했다.');
+  const op = newOp(f, 'amph', t, { stage: 'load', p: best.p, pNow: best.p, E: best.E, D: best.D, foeWar: best.foeWar, sec: Math.min(3, best.L2.length) });
+  const beaches = beachesFor(t, Math.min(3, best.L2.length));
+  const lead = best.L2[0][0], dd = Math.hypot(t.x - lead.x, t.y - lead.y) || 1, k0 = Math.min(10, dd * 0.3);
+  let wp = seaNear(lead.x + (t.x - lead.x) / dd * k0, lead.y + (t.y - lead.y) / dd * k0, 5); if (wp < 0) wp = seaNear(lead.x, lead.y, 4);
+  op.wp = wp; op.beaches = beaches; op.sec = Math.max(1, beaches.length);
+  const armies = []; let k = 0;
+  for (const [sh] of best.L2) {
+    const L3 = loadTroops(f, sh, SHIPS.land.cap); if (!L3) continue;
+    const [s0, z0] = L3.take[0]; launch(s0, f, 'conquer', z0, t); const a = S.armies.pop();
+    for (let q = 1; q < L3.take.length; q++) { const [o, z] = L3.take[q]; if (o.castle) o.garrison -= z; else o.pop -= z; o.cd = Math.max(o.cd, 3); a.size += z; }
+    a.size0 = a.size; a.state = 'embark'; a.op = op.id; a.opRole = 'main';
+    sh.army = a; sh.op = op.id; sh.to = t.id; sh.beach = beaches.length ? beaches[k % beaches.length] : t.dock; sh.wp = wp >= 0 ? wp : null; sh.state = 'sail'; sh.stuck = 0;
+    armies.push(a); k++;
+  }
+  if (!k) { op.done = true; return false; }
+  let e = 0; for (const sh of escorts) { if (e >= Math.min(4, Math.max(1, k))) break; sh.op = op.id; sh.state = 'escort'; sh.to = t.id; e++; }
+  f.navEscort = { id: t.id, t: S.clock };
+  const L = pickLead(armies); op.lead = L.id; op.leadName = L.cmd.title + ' ' + L.cmd.name;
+  op.n = k; op.esc = e; op.size = op.size0 = armies.reduce((x, a) => x + a.size, 0);
+  const msg = f.base + '이(가) ' + op.name + '을(를) 세웠다. 상륙선 ' + k + '척에 군사 ' + Math.round(op.size) + '명을 싣고' + (e ? ' 판옥선 ' + e + '척의 호위를 받으며' : '') + ' ' + (tf ? tf.base + '의 ' : '') + op.tname + ' 해안에 ' + beaches.length + '갈래로 내린다. 총사령관 ' + op.leadName + ', 예상 성공률 ' + Math.round(op.p * 100) + '%' + (best.foeWar ? ' · 적 판옥선 ' + best.foeWar + '척이 바닷길을 지킨다' : '') + '.';
+  opLog(op, msg, 'war'); news('op', op.name + ' 개시 · ' + op.tname, msg, t.x, t.y);
+  return true;
+}
+function amphStep(op, F, t, main, afloat) {
+  if (op.stage === 'load') {
+    const going = S.ships.filter(sh => sh.op === op.id && sh.type === 'land' && sh.army && !sh.dead);
+    const waiting = going.filter(sh => sh.state === 'opwait').length;
+    if ((going.length && waiting === going.length) || S.clock - op.t0 > 28) {
+      op.stage = 'cross'; op.tc = S.clock;
+      for (const sh of going) { sh.wp = null; if (sh.state === 'opwait') sh.state = 'sail'; }
+      opLog(op, F.base + '의 ' + op.name + ': 상륙선 ' + going.length + '척이 바다 위에 모여 ' + op.tname + '(으)로 뱃머리를 돌렸다.' + (op.esc ? ' 판옥선 ' + op.esc + '척이 앞뒤를 지킨다.' : ''));
+    }
+  } else if (op.stage === 'cross') { if (S.clock - op.tc > 70) endOp(op, 'fail', '바다를 건너지 못함'); }
+  else if (op.stage === 'land') {
+    if (!afloat.length || S.clock - op.landT > 12) {
+      op.stage = 'assault'; op.ta = S.clock;
+      for (const a of main) { a.rx = null; if (a.state === 'muster') { a.state = 'march'; a.stuck = 0; } }
+      const msg = F.base + '의 ' + op.name + ': ' + main.length + '개 부대 ' + Math.round(main.reduce((x, a) => x + a.size, 0)) + '명이 해안에 교두보를 세우고 ' + op.tname + '(으)로 진격한다.';
+      opLog(op, msg); news('op', op.tname + ' 해안 상륙', msg, op.tx, op.ty);
+      for (const sh of S.ships) if (sh.op === op.id && sh.type === 'war') { sh.op = null; sh.state = 'raid'; sh.to = t.id; sh.bT = 0; } // 호위 판옥선은 포구를 두들겨 돕는다
+    }
+  }
+}
+// --- 개척 원정: 상륙선에 백성을 태워 바다 건너 빈 땅(탐라·산동·요동·왜 등)에 고을을 세운다 ---
+function colonySpots() { if (T.colSpots) return T.colSpots; const out = []; for (let y = 2; y < H - 2; y += 2) for (let x = 2; x < W - 2; x += 2) { const i = y * W + x; if (!T.build[i] || T.fert[i] < 0.22 || T.cdist[i] > 3) continue; if (findDock(x, y) < 0) continue; out.push(i); } T.colSpots = out; return out; }
+function regionOf(x, y) { const lat = GEO.LAT0 - y / H * (GEO.LAT0 - GEO.LAT1), lon = GEO.LON0 + x / W * (GEO.LON1 - GEO.LON0); if (lat < 33.9 && lon > 125.9 && lon < 127.2) return '탐라'; if (lat < 38.3 && lon < 123.0) return '산동'; if (lon < 124.0 && lat > 38.6 && lat < 41.0) return '요동'; if (lon > 129.0 && lat < 34.9) return '왜'; if (lat > 42.6 && lon > 129.4) return '연해주'; return null; }
+function planColony(f, sets) {
+  if (opCount(f, 'colony') >= 1 || S.sets.size >= 225) return false;
+  const war = Object.keys(f.war).length;
+  if (rnd() > (war ? 0.12 : 0.35) + (ft(f, 'sea') ? 0.15 : 0) + (f.island ? 0.1 : 0)) return false;
+  const ports = sets.filter(o => o.port && o.dock >= 0 && !o.castle); if (!ports.length) return false;
+  const spots = colonySpots(); if (!spots.length) return false;
+  let best = null;
+  for (let q = 0; q < 260; q++) {
+    const i = spots[Math.floor(rnd() * spots.length)]; const x = i % W + 0.5, y = ((i / W) | 0) + 0.5, ci = T.comp[i];
+    let ok = true; for (const s of S.sets.values()) { const d = Math.hypot(s.x - x, s.y - y); if (d < 8 || (s.comp === ci && s.fid !== f.id && d < 14)) { ok = false; break; } }
+    if (!ok) continue;
+    let pd = 1e9; for (const p of ports) pd = Math.min(pd, Math.hypot(p.x - x, p.y - y));
+    if (pd > 120 || pd < 10) continue;
+    let mine = false, md = 1e9; for (const o of sets) if (o.comp === ci) { mine = true; md = Math.min(md, Math.hypot(o.x - x, o.y - y)); }
+    if (mine && md < 30) continue; // 걸어서 닿는 가까운 땅은 이민으로 넉넉하다
+    const reg = regionOf(x, y);
+    const sc = (T.fert[i] + 0.3) * (mine ? 1 : 1.6) * ({ 탐라: 1.5, 산동: 1.7, 요동: 1.2 }[reg] || 1) / (pd + 25);
+    if (!best || sc > best.sc) best = { i, x, y, sc, reg };
+  }
+  if (!best) return false;
+  let sh = null, sd = 1e9;
+  for (const o of S.ships) { if (o.fid !== f.id || o.type !== 'land' || o.state !== 'dock' || o.op || o.army || o.colony || o.hp < o.maxhp * 0.6) continue; const h = S.sets.get(o.home); if (!h || h.pop < 60) continue; const d = Math.hypot(h.x - best.x, h.y - best.y); if (d < sd) { sd = d; sh = o; } }
+  if (!sh) { f.colonyWant = S.year + 3; return false; } // 배가 없으면 상륙선을 지으라고 표시
+  if ((f.treasury || 0) < 60) return false;
+  const beach = seaNear(best.x, best.y, 5); if (beach < 0) return false;
+  const home = S.sets.get(sh.home); const pop = Math.min(42, home.pop * 0.25); if (pop < 14) return false;
+  const food = Math.max(0, Math.min(home.food * 0.35, pop * 6));
+  f.treasury -= 60; home.pop -= pop; home.food -= food; home.cd = Math.max(home.cd, 2);
+  const op = newOp(f, 'colony', null, { stage: 'sail', tx: best.x, ty: best.y, site: best.i, reg: best.reg, tname: (best.reg ? best.reg + ' ' : '') + '바닷가 빈 땅', p: 0.85, pNow: 0.85, n: 1, size: pop, size0: pop });
+  sh.op = op.id; sh.colony = { pop, food, x: best.x, y: best.y }; sh.beach = beach; sh.state = 'colony'; sh.to = -1; sh.stuck = 0;
+  const msg = f.base + '이(가) ' + op.name + '을(를) 떠나보냈다. ' + setName(home) + '의 백성 ' + Math.round(pop) + '명과 곡식 ' + Math.round(food) + '섬을 상륙선에 싣고 ' + (best.reg ? best.reg + ' 땅' : '바다 건너 새 땅') + '을(를) 일구러 간다.';
+  opLog(op, msg, 'info'); news('colony', f.base + ', ' + (best.reg || '새 땅') + ' 개척 원정', msg, best.x, best.y);
+  return true;
+}
+function colonyLand(sh) {
+  const c = sh.colony; const op = opOf(sh); const i0 = Math.floor(c.y) * W + Math.floor(c.x);
+  const free = (x, y) => { for (const s of S.sets.values()) if (Math.hypot(s.x - x, s.y - y) < 6) return false; return true; };
+  let site = (T.build[i0] && free(c.x, c.y)) ? { x: c.x, y: c.y } : findSite(c.x, c.y, 1, 8, { sep: 6, fert: 0.15, comp: T.comp[i0] });
+  if (!site) { const j = nearestWalk(sh.x, sh.y); if (j >= 0) site = findSite(j % W + 0.5, ((j / W) | 0) + 0.5, 1, 8, { sep: 6, fert: 0.15 }); }
+  if (!site) { if (op) endOp(op, 'fail', '내릴 땅을 찾지 못함'); return false; }
+  const ns = newSettlement(site.x, site.y, sh.fid, c.pop, { food: c.food }); ns.live = c.pop * 0.2; ns.colony = S.year; sh.colony = null; S.dirty = true; rebuildByFac();
+  const F2 = S.facs.get(sh.fid); const reg = (op && op.reg) || regionOf(site.x, site.y);
+  const msg = (F2 ? Sim_facName(F2) + '의 ' : '') + '개척민 ' + Math.round(c.pop) + '명이 ' + (reg ? reg + ' 땅에 ' : '바다 건너 ') + setName(ns) + '을(를) 세웠다. 새 영토가 생겼다.';
+  if (F2) deed(F2, (reg || ns.base) + ' 개척');
+  if (op) { op.tid = ns.id; op.tname = setName(ns); op.tx = ns.x; op.ty = ns.y; opLog(op, msg, 'good'); endOp(op, 'success'); } else log(msg, 'good');
+  return true;
+}
+function endOp(op, res, why) {
+  if (op.done) return; op.done = true; op.res = res; op.why = why || ''; op.yEnd = S.year; op.sEnd = S.season;
+  for (const a of S.armies) if (a.op === op.id) { a.op = null; a.rx = null; if (res !== 'success' && (a.state === 'muster' || (a.state === 'march' && a.opRole !== 'cut'))) a.state = 'return'; else if (a.state === 'muster') a.state = 'march'; }
+  for (const sh of S.ships) if (sh.op === op.id) { sh.op = null; sh.wp = null; if (sh.state === 'opwait' || sh.state === 'escort') sh.state = 'back'; if (res !== 'success' && sh.army && sh.state === 'sail') sh.state = 'back'; }
+  const F = S.facs.get(op.fid);
+  if (F) {
+    F.opRec = F.opRec || { w: 0, l: 0 }; if (res === 'success') F.opRec.w++; else if (res === 'fail') F.opRec.l++;
+    const head = op.name + (res === 'success' ? ' 성공' : res === 'fail' ? ' 실패' : ' 중지');
+    let msg;
+    if (op.kind === 'colony') msg = res === 'success' ? F.base + '의 ' + op.name + '이(가) 뜻을 이루었다. ' + op.tname + '이(가) 새 영토가 되었다.' : F.base + '의 ' + op.name + '이(가) 뜻을 이루지 못했다. (' + op.why + ')';
+    else msg = res === 'success' ? F.base + '의 ' + op.name + '이(가) 성공했다. ' + op.tname + '이(가) 떨어졌다. (출병 ' + Math.round(op.size0) + '명 · 계획 때 승산 ' + Math.round(op.p * 100) + '%)' : F.base + '의 ' + op.name + '이(가) ' + (res === 'fail' ? '실패했다' : '중지되었다') + '. ' + op.tname + ' 공략을 거두었다. (' + op.why + ' · 계획 때 승산 ' + Math.round(op.p * 100) + '%)';
+    op.notes.push({ y: S.year, s: S.season, msg }); log(msg, res === 'success' ? 'epic' : 'bad');
+    if (res !== 'void' && (op.kind !== 'joint' || op.size0 >= 40 || F.rank === 3)) news(op.kind === 'colony' ? 'colony' : 'op', head, msg, op.tx, op.ty);
+    if (res === 'success') deed(F, op.name + ' 성공');
+  }
+  S.opHist.unshift(op); if (S.opHist.length > 30) S.opHist.pop();
+}
+function opsStep(dt) {
+  if (!S.ops.length) return;
+  for (const op of S.ops) {
+    if (op.done) continue;
+    const F = S.facs.get(op.fid); if (!F) { endOp(op, 'fail', '나라가 사라짐'); continue; }
+    if (op.kind === 'colony') { if (!S.ships.some(sh => sh.op === op.id && sh.colony && !sh.dead)) endOp(op, 'fail', '개척선을 잃음'); else if (S.clock - op.t0 > 120) endOp(op, 'fail', '항해가 너무 길어짐'); continue; }
+    const t = S.sets.get(op.tid);
+    if (!t) { if (S.razed[op.tid] === op.fid) endOp(op, 'success', '목표를 불태워 없앰'); else endOp(op, 'void', '목표가 사라짐'); continue; }
+    if (t.fid === op.fid) { endOp(op, 'success'); continue; }
+    if (t.fid !== op.tfid) { // 목표를 다른 나라가 먼저 차지했다
+      const nf = S.facs.get(t.fid);
+      if (F.war[t.fid] && nf) { op.tfid = t.fid; opLog(op, F.base + '의 ' + op.name + ': ' + nf.base + '이(가) 먼저 ' + op.tname + '을(를) 차지했지만, 그들과도 싸우는 중이라 공략을 이어 간다.'); }
+      else { endOp(op, 'void', (nf ? nf.base : '다른 세력') + '이(가) 목표를 먼저 차지함'); continue; }
+    }
+    if (!F.war[t.fid]) { endOp(op, 'cancel', '화친으로 군을 거둠'); continue; }
+    const main = opMain(op), afloat = S.ships.filter(sh => sh.op === op.id && sh.army && !sh.dead);
+    if (!main.length && !afloat.length) { endOp(op, 'fail', op.kind === 'amph' && !op.landT ? (op.seaLoss || '상륙선이 바다를 건너지 못함') : '공격군이 무너지거나 물러남'); continue; }
+    op.tk = (op.tk || 0) + dt;
+    if (op.tk >= 1) {
+      op.tk = 0; let E = 0, n = 0; for (const a of main) { E += a.size * armyPow(a) * 1.15; n++; } for (const sh of afloat) { E += sh.army.size * 1.05; n++; }
+      op.size = main.reduce((x, a) => x + a.size, 0) + afloat.reduce((x, sh) => x + sh.army.size, 0);
+      const feintOn = op.feint && S.armies.some(a => a.id === op.feint && a.state !== 'return');
+      op.pNow = winP(E * flankM(n, op.sec || 1), defend(t) * 1.05 + defSupport(t) * (feintOn ? 0.5 : 1));
+    }
+    if (op.stage === 'muster') {
+      const ready = main.filter(a => a.state === 'muster').length, moving = main.length - ready;
+      if ((ready && !moving) || (ready && S.clock - op.t0 > 30) || S.clock - op.t0 > 45) {
+        op.stage = 'assault'; op.ta = S.clock;
+        for (const a of main) { a.rx = null; if (a.state === 'muster') { a.state = 'march'; a.stuck = 0; } }
+        opLog(op, F.base + '의 ' + op.name + ': ' + ready + '개 군이 집결을 마치고 ' + op.tname + '에 총공격을 시작했다. (지금 승산 ' + Math.round(op.pNow * 100) + '%)');
+      }
+    } else if (op.stage === 'load' || op.stage === 'cross' || op.stage === 'land') amphStep(op, F, t, main, afloat);
+    else if (op.stage === 'assault' && S.clock - op.ta > 75) endOp(op, 'fail', '공세가 꺾임');
+  }
+  S.ops = S.ops.filter(o => !o.done);
+}
+
 // ---------- trade ----------
 function tradeSpawn() {
   if (S.caravans.length >= 40) return; let made = 0;
-  const list = [...S.sets.values()].filter(s => s.spec && !s.castle && s.pop >= 30 && s.goods >= 8 && !(s.blkUntil > S.clock) && !s.cut).sort(() => rnd() - 0.5);
+  const list = [...S.sets.values()].filter(s => s.spec && !s.castle && s.pop >= 30 && s.goods >= 8 && !(s.blkUntil > S.clock) && !s.cut); shuffle(list);
   for (const s of list) {
     if (made >= 7 || S.caravans.length >= 40) break; if (rnd() > 0.4) continue;
     const f = S.facs.get(s.fid); if (!f) continue; let best = null, bs = 0;
@@ -2018,7 +2371,7 @@ function navalBattleEnd() {
 const SHIPS = {
   trade: { name: '무역선', cost: 220, time: 4, hp: 50, spd: 3.2, up: 3 },
   war: { name: '판옥선', cost: 520, time: 7, hp: 150, spd: 2.7, up: 8 },
-  land: { name: '상륙선', cost: 380, time: 6, hp: 80, spd: 2.5, up: 5, cap: 55 }
+  land: { name: '상륙선', cost: 380, time: 6, hp: 100, spd: 2.5, up: 5, cap: 70 }
 };
 function shipsOf(fid, type) { let n = 0; for (const sh of S.ships) if (sh.fid === fid && (!type || sh.type === type)) n++; return n; }
 function fleetPlan(f, sets) {
@@ -2052,16 +2405,21 @@ function navyFac(f, sets) {
     if (S.ships.length >= 40 || S.season !== 1) continue;
     const yards = sets.filter(o => o.yard).length; const war = Object.keys(f.war).length > 0;
     const isl = sets.filter(o => o.comp !== T.mainComp).length > sets.length / 2; f.island = isl;
-    const lim = { trade: 1 + yards + (ft(f, 'sea') ? 1 : 0), war: 3 * yards + (isl ? 1 : 0) + (ft(f, 'sea') ? 1 : 0), land: yards + (isl ? 1 : 0) };
+    const wantL = (f.wantLand || 0) >= S.year, wantC = (f.colonyWant || 0) >= S.year;
+    const lim = { trade: 1 + yards + (ft(f, 'sea') ? 1 : 0), war: 3 * yards + (isl ? 1 : 0) + (ft(f, 'sea') ? 1 : 0), land: yards + 1 + (isl ? 1 : 0) + (wantL ? 1 : 0) };
     let type = null;
-    if (war && shipsOf(f.id, 'war') < lim.war && f.treasury >= SHIPS.war.cost * 1.6) type = 'war';
+    if (war && wantL && shipsOf(f.id, 'land') < lim.land && f.treasury >= SHIPS.land.cost * 1.3) type = 'land'; // 상륙 작전에 배가 모자란다
+    else if (war && shipsOf(f.id, 'war') < lim.war && f.treasury >= SHIPS.war.cost * 1.6) type = 'war';
     else if (war && shipsOf(f.id, 'land') < lim.land && f.treasury >= SHIPS.land.cost * 1.6 && rnd() < 0.6) type = 'land';
+    else if (!war && wantC && shipsOf(f.id, 'land') < 1 + (isl ? 1 : 0) && f.treasury >= SHIPS.land.cost * 1.5) type = 'land'; // 개척선
     else if (shipsOf(f.id, 'trade') < lim.trade && f.treasury >= SHIPS.trade.cost * 1.4) type = 'trade';
     else if (!war && shipsOf(f.id, 'war') < (isl ? 2 : 1) && f.treasury >= SHIPS.war.cost * (isl ? 1.8 : 2.5)) type = 'war';
     else if (isl && f.ag > 0.45 && shipsOf(f.id, 'land') < lim.land && f.treasury >= SHIPS.land.cost * 1.8) type = 'land';
     else if (!war && shipsOf(f.id, 'war') < 2 && S.ships.some(o => o.type === 'war' && o.fid !== f.id && dist(o, s) < 40) && f.treasury >= SHIPS.war.cost * 1.8) type = 'war';
     if (type) { const cm = ft(f, 'sea') ? 0.75 : 1; f.treasury -= Math.round(SHIPS[type].cost * cm); s.shipBuild = { type, left: SHIPS[type].time }; log(setName(s) + ' 조선소에서 ' + SHIPS[type].name + '을(를) 짓기 시작했다. (' + SHIPS[type].cost + '냥, ' + SHIPS[type].time + '철)', 'build'); }
   }
+  // 작전계획: 상륙 작전이 먼저, 할 일이 없으면 개척 원정
+  if (!planAmphOp(f, sets)) planColony(f, sets);
 }
 function seaField(ti) {
   const key = 'sea:' + ti; const e = SEA.get(key); if (e) return e;
@@ -2080,10 +2438,12 @@ function shipGo(sh, ti, v) {
   const tx = ti % W + 0.5, ty = ((ti / W) | 0) + 0.5;
   if (ci === ti) { const d = Math.hypot(tx - sh.x, ty - sh.y); if (d > 0.05) { const s2 = Math.min(v, d); sh.x += (tx - sh.x) / d * s2; sh.y += (ty - sh.y) / d * s2; } return true; }
   const D = seaField(ti); if (!D) return true; if (!(D[ci] < 1e8)) return false;
-  let cur = ci, aim = ci;
-  for (let k = 0; k < 4; k++) { const x = cur % W, y = (cur / W) | 0; let best = -1, bv = Infinity; for (const [dx, dy, c] of NB) { const nx = x + dx, ny = y + dy; if (!inb(nx, ny)) continue; const j = ny * W + nx; if (!T.ocean[j]) continue; if (dx && dy && (!T.ocean[y * W + nx] || !T.ocean[ny * W + x])) continue; if (D[j] < D[cur] && D[j] + c < bv) { bv = D[j] + c; best = j; } } if (best < 0) break; cur = best; if (k === 0 || seaClear(sh, best)) aim = best; else break; }
-  const ax = aim % W + 0.5, ay = ((aim / W) | 0) + 0.5, dx = ax - sh.x, dy = ay - sh.y, d = Math.hypot(dx, dy) || 1, st = Math.min(v, d);
-  const nx = sh.x + dx / d * st, ny = sh.y + dy / d * st; if (!T.ocean[Math.floor(ny) * W + Math.floor(nx)]) { sh.stuck++; return true; }
+  let cur = ci, aim = ci, first = -1;
+  for (let k = 0; k < 4; k++) { const x = cur % W, y = (cur / W) | 0; let best = -1, bv = Infinity; for (const [dx, dy, c] of NB) { const nx = x + dx, ny = y + dy; if (!inb(nx, ny)) continue; const j = ny * W + nx; if (!T.ocean[j]) continue; if (dx && dy && (!T.ocean[y * W + nx] || !T.ocean[ny * W + x])) continue; if (D[j] < D[cur] && D[j] + c < bv) { bv = D[j] + c; best = j; } } if (best < 0) break; if (k === 0) first = best; cur = best; if (k === 0 || seaClear(sh, best)) aim = best; else break; }
+  // 해안 모서리에 걸리면: 바로 옆 칸 → 지금 칸 한가운데 순으로 비켜 간다 (예전엔 여기서 영영 멈췄다)
+  let nx = 0, ny = 0, dx = 0, dy = 0, d = 1, moved = false;
+  for (const g of [aim, first, ci]) { if (g < 0) continue; const gx = g % W + 0.5, gy = ((g / W) | 0) + 0.5; dx = gx - sh.x; dy = gy - sh.y; d = Math.hypot(dx, dy); if (d < 1e-6) continue; const st = Math.min(v, d); nx = sh.x + dx / d * st; ny = sh.y + dy / d * st; if (T.ocean[Math.floor(ny) * W + Math.floor(nx)]) { moved = true; break; } }
+  if (!moved) { sh.stuck++; return true; }
   sh.hdx += (dx / d - sh.hdx) * 0.15; sh.hdy += (dy / d - sh.hdy) * 0.15; const hl = Math.hypot(sh.hdx, sh.hdy) || 1; sh.hdx /= hl; sh.hdy /= hl;
   sh.x = nx; sh.y = ny; return true;
 }
@@ -2095,7 +2455,8 @@ function sinkShip(sh, by) {
   sh.dead = true; const B = SHIPS[sh.type], F = S.facs.get(sh.fid), A = by && S.facs.get(by.fid); navalBattleSink(sh);
   if (sh.cmd && !sh.cmd.dead) { sh.cmd.lost = (sh.cmd.lost || 0) + 1; if (rnd() < 0.55) { sh.cmd.dead = true; if (F && F.adms) F.adms = F.adms.filter(g => g !== sh.cmd); log((F ? F.base + '의 ' : '') + sh.cmd.title + ' ' + sh.cmd.name + '이(가) 배와 함께 바다에 잠들었다.', 'war'); } }
   let msg = (F ? F.base + '의 ' : '') + B.name + '이(가) ' + (A ? A.base + '의 판옥선에 ' : '') + '격침되었다.';
-  if (sh.army) msg += ' 타고 있던 군사 ' + Math.round(sh.army.size) + '명이 바다에 잠겼다.';
+  if (sh.army) { msg += ' 타고 있던 군사 ' + Math.round(sh.army.size) + '명이 바다에 잠겼다.'; const op = opOf(sh) || opOf(sh.army); if (op) op.seaLoss = '상륙선이 바다에서 격침됨'; }
+  if (sh.colony) { msg += ' 타고 있던 개척민 ' + Math.round(sh.colony.pop) + '명이 바다에 잠겼다.'; const op = opOf(sh); if (op) endOp(op, 'fail', '개척선이 가라앉음'); sh.colony = null; }
   log(msg, 'war'); if (sh.type !== 'trade' || sh.army) news('naval', '해전: ' + B.name + ' 격침', msg, sh.x, sh.y);
   if (sh.army) { if (rnd() < 0.7) { const F2 = S.facs.get(sh.army.fid); if (sh.army.cmd.king && F2) kingFall(F2, '바다에서 배와 함께 가라앉아 죽었다', '해전에서 배와 함께 수장됨'); else if (!sh.army.cmd.king) { sh.army.cmd.dead = true; if (F2 && F2.gens) F2.gens = F2.gens.filter(x => x !== sh.army.cmd); } } else releaseGen(sh.army); }
   S.fx.push({ t: 'shock', x: sh.x, y: sh.y, age: 0, life: 0.9 }); S.fx.push({ t: 'splash', x: sh.x, y: sh.y, age: 0, life: 1.4, big: true });
@@ -2140,8 +2501,17 @@ function updateShips(dt) {
     if (sh.type === 'war') {
       const en = enemyShipNear(sh, sh.state === 'dock' ? 24 : 35);
       if (en && sh.hp > sh.maxhp * 0.3) { const d = Math.hypot(en.x - sh.x, en.y - sh.y); if (d > 5.5) { if (d < 14 && seaClear(sh, Math.floor(en.y) * W + Math.floor(en.x))) { sh.hdx = (en.x - sh.x) / d; sh.hdy = (en.y - sh.y) / d; const nx = sh.x + sh.hdx * v, ny = sh.y + sh.hdy * v; if (T.ocean[Math.floor(ny) * W + Math.floor(nx)]) { sh.x = nx; sh.y = ny; } } else shipGo(sh, coarseSea(en.x, en.y), v); } else { orbitShip(sh, en, v); navalFight(sh, en, dt); if (en.type === 'war' && !en.dead) navalFight(en, sh, dt); if (sh.hp <= 0 && !sh.dead) sinkShip(sh, en); } sh.state = 'hunt'; continue; }
-      if (sh.state === 'hunt') sh.state = 'patrol';
-    } else { const en = enemyShipNear(sh, 8); if (en && en.type === 'war') { if (sh.state === 'sail' || sh.state === 'raid') { sh.state = 'back'; if (S.clock - (sh.fleeT || -99) > 20) { sh.fleeT = S.clock; const Ff = S.facs.get(sh.fid); if (Ff) log(Ff.base + '의 ' + SHIPS[sh.type].name + '이(가) 적 판옥선을 보고 뱃머리를 돌려 달아났다.', 'war'); } } if (Math.hypot(en.x - sh.x, en.y - sh.y) < 4) navalFight(sh, en, dt); if (sh.hp <= 0 && !sh.dead) sinkShip(sh, en); } }
+      if (sh.state === 'hunt') sh.state = sh.op ? 'escort' : 'patrol';
+      if (sh.state === 'escort') {
+        // 상륙 함대 호위: 상륙선 무리의 한가운데를 따라간다
+        const op = opOf(sh); const cv = op && !op.done ? S.ships.filter(o => o.op === op.id && o.type === 'land' && !o.dead) : [];
+        if (!cv.length) { sh.op = null; const t0 = op && S.sets.get(op.tid); if (t0 && F.war[t0.fid]) { sh.state = 'raid'; sh.to = t0.id; sh.bT = 0; } else sh.state = 'back'; continue; }
+        let cx = 0, cy = 0; for (const o of cv) { cx += o.x; cy += o.y; } cx /= cv.length; cy /= cv.length;
+        const d = Math.hypot(cx - sh.x, cy - sh.y);
+        if (d > 2.5) { const tj = Math.floor(cy) * W + Math.floor(cx); if (d < 12 && seaClear(sh, tj)) { sh.hdx = (cx - sh.x) / d; sh.hdy = (cy - sh.y) / d; const nx = sh.x + sh.hdx * v, ny = sh.y + sh.hdy * v; if (T.ocean[Math.floor(ny) * W + Math.floor(nx)]) { sh.x = nx; sh.y = ny; } } else shipGo(sh, coarseSea(cx, cy), v); }
+        continue;
+      }
+    } else { const en = enemyShipNear(sh, 8); const guarded = sh.op && S.ships.some(o => o.op === sh.op && o.type === 'war' && Math.hypot(o.x - sh.x, o.y - sh.y) < 9); if (en && en.type === 'war') { if ((sh.state === 'sail' || sh.state === 'raid' || sh.state === 'colony') && !guarded) { sh.state = 'back'; if (sh.op) { const op = opOf(sh); sh.op = null; sh.wp = null; if (op) op.seaLoss = '상륙선이 적 판옥선을 피해 뱃머리를 돌림'; if (op && op.kind === 'colony') endOp(op, 'fail', '적 판옥선을 만나 뱃머리를 돌림'); } if (S.clock - (sh.fleeT || -99) > 20) { sh.fleeT = S.clock; const Ff = S.facs.get(sh.fid); if (Ff) log(Ff.base + '의 ' + SHIPS[sh.type].name + '이(가) 적 판옥선을 보고 뱃머리를 돌려 달아났다.', 'war'); } } if (Math.hypot(en.x - sh.x, en.y - sh.y) < 4) navalFight(sh, en, dt); if (sh.hp <= 0 && !sh.dead) sinkShip(sh, en); } }
     if (sh.state === 'dock') {
       if (Math.hypot(home.dock % W + 0.5 - sh.x, ((home.dock / W) | 0) + 0.5 - sh.y) > 1) { shipGo(sh, home.dock, v); continue; }
       sh.hp = Math.min(sh.maxhp, sh.hp + 3 * dt); sh.wait -= dt; if (sh.wait > 0) continue; sh.wait = 4 + rnd() * 4;
@@ -2156,26 +2526,37 @@ function updateShips(dt) {
         if (tgt.fid === sh.fid && tgt.id === home.id && F.navMode === 'defend') { sh.state = 'patrol'; sh.bT = 0; continue; }
         sh.to = tgt.id; sh.state = 'raid'; sh.bT = 0;
         if (S.clock - (F.fleetLog || -99) > 25) { F.fleetLog = S.clock; const n = S.ships.filter(o => o.fid === sh.fid && o.type === 'war' && (o.state === 'dock' || o.state === 'raid')).length; if (n >= 2) log(F.base + '의 판옥선 ' + n + '척이 ' + (sh.cmd ? sh.cmd.title + ' ' + sh.cmd.name + '의 지휘 아래 ' : '') + setName(tgt) + '(으)로 ' + ({ defend: '적 함대를 막으러', escort: '상륙을 호위하러', attack: '출진했다' }[F.navMode] || '출진했다') + (F.navMode === 'attack' ? '.' : ' 나섰다.'), 'war'); }
-      } else if (sh.type === 'land') {
-        if ((!Object.keys(F.war).length && !(F.ag > 0.45 && (F.island || rnd() < 0.3))) || home.pop < 50 || home.cd > 0) continue;
-        const t = landTarget(F, home); if (!t) continue;
-        const size = Math.min(B.cap, home.pop * 0.35); if (size < 15) continue;
-        declareWar(F, S.facs.get(t.fid), '바다를 건너 허를 찌르기로 했다.');
-        launch(home, F, 'conquer', size, t); const a = S.armies.pop(); a.state = 'embark'; sh.army = a; sh.to = t.id; sh.state = 'sail'; F.navEscort = { id: t.id, t: S.clock };
-        for (const o of S.ships) if (o !== sh && o.fid === sh.fid && o.type === 'land' && o.state === 'dock' && !o.army) { const oh = S.sets.get(o.home); if (!oh || oh.pop < 50) continue; const sz2 = Math.min(B.cap, oh.pop * 0.3); if (sz2 < 12) continue; launch(oh, F, 'conquer', sz2, t); const a2 = S.armies.pop(); a2.state = 'embark'; o.army = a2; o.to = t.id; o.state = 'sail'; }
-        log(F.base + '의 상륙선이 ' + a.cmd.title + ' ' + a.cmd.name + '과(와) 군사 ' + Math.round(a.size) + '명을 싣고 ' + setName(t) + '(으)로 떠났다.', 'war');
       }
+      // 상륙선은 나라의 작전계획(상륙 작전·개척 원정)에 따라서만 움직인다 → planAmphOp / planColony
       continue;
+    }
+    if (sh.state === 'opwait') { const op = opOf(sh); if (!op || op.done || op.stage !== 'load') { sh.wp = null; sh.state = sh.army ? 'sail' : 'back'; } continue; }
+    if (sh.state === 'colony') {
+      if (!sh.colony) { sh.state = 'back'; continue; }
+      const bx = sh.beach % W + 0.5, by = ((sh.beach / W) | 0) + 0.5;
+      const bd0 = Math.hypot(bx - sh.x, by - sh.y); if (bd0 < (sh.bestD == null ? 1e9 : sh.bestD) - 0.3) { sh.bestD = bd0; sh.stuck = 0; } // 다가가고 있으면 막힌 게 아니다
+      if (bd0 > 1.2) { if (!shipGo(sh, sh.beach, v) || sh.stuck > 80) { sh.bestD = null; const op = opOf(sh); if (op) endOp(op, 'fail', '뱃길이 막힘'); sh.state = 'back'; sh.stuck = 0; } continue; }
+      colonyLand(sh); admXp(sh, 10); sh.state = 'back'; sh.bestD = null; continue;
     }
     if (sh.state === 'sail' || sh.state === 'raid') {
       const t = S.sets.get(sh.to);
+      if (sh.wp != null && sh.wp >= 0) { const wx = sh.wp % W + 0.5, wy = ((sh.wp / W) | 0) + 0.5; if (Math.hypot(wx - sh.x, wy - sh.y) > 1.4) { if (!shipGo(sh, sh.wp, v) || sh.stuck > 60) { sh.wp = null; sh.stuck = 0; sh.state = 'opwait'; } } else sh.state = 'opwait'; continue; }
       if (!t || t.dock < 0 || (sh.type === 'land' && t.fid === sh.fid && !sh.army)) { sh.state = 'back'; continue; }
-      const dx = t.dock % W + 0.5, dy = ((t.dock / W) | 0) + 0.5;
-      if (Math.hypot(dx - sh.x, dy - sh.y) > 1.1) { if (!shipGo(sh, t.dock, v) || sh.stuck > 60) { sh.state = 'back'; sh.stuck = 0; } continue; }
+      const dk = (sh.type === 'land' && sh.beach != null && sh.beach >= 0) ? sh.beach : t.dock;
+      const dx = dk % W + 0.5, dy = ((dk / W) | 0) + 0.5;
+      if (sh.op) { const d0 = Math.hypot(dx - sh.x, dy - sh.y); if (d0 < (sh.bestD == null ? 1e9 : sh.bestD) - 0.3) { sh.bestD = d0; sh.stuck = 0; } }
+      if (Math.hypot(dx - sh.x, dy - sh.y) > 1.1) { if (!shipGo(sh, dk, v) || sh.stuck > 60) { sh.state = 'back'; sh.stuck = 0; } continue; }
       if (sh.type === 'trade') { sellTrade(sh, t); if (t.spec && t.goods >= 8 && t.spec !== home.spec) { const q = Math.min(t.goods, 12 + t.pop * 0.15); t.goods -= q; sh.cargo = { good: t.spec, qty: q, back: true }; } sh.state = 'back'; continue; }
       if (sh.type === 'land' && sh.army) {
-        const a = sh.army; sh.army = null; const j = nearestWalk(dx, dy); if (j >= 0) { a.x = j % W + 0.5; a.y = ((j / W) | 0) + 0.5; a.state = 'march'; a.morale = Math.min(100, a.morale + 5); a.landed = true; S.armies.push(a); const AF = S.facs.get(a.fid); admXp(sh, 25); const msg = (AF ? AF.base + '의 ' : '') + a.cmd.title + ' ' + a.cmd.name + '이(가) 군사 ' + Math.round(a.size) + '명을 이끌고 ' + setName(t) + ' 앞바다에 상륙했다.' + (sh.cmd ? ' 배는 ' + sh.cmd.title + ' ' + sh.cmd.name + '이(가) 몰았다.' : ''); log(msg, 'war'); news('naval', setName(t) + ' 해안 상륙', msg, t.x, t.y); }
-        sh.state = 'back'; continue;
+        const a = sh.army; sh.army = null; let j = nearestWalk(dx, dy); if (j >= 0 && T.comp[j] !== t.comp && t.dock >= 0) { const j2 = nearestWalk(t.dock % W + 0.5, ((t.dock / W) | 0) + 0.5); if (j2 >= 0) j = j2; }
+        if (j >= 0) {
+          a.x = j % W + 0.5; a.y = ((j / W) | 0) + 0.5; a.state = 'march'; a.morale = Math.min(100, a.morale + 8); a.supply = 100; a.landed = true; S.armies.push(a); const AF = S.facs.get(a.fid); admXp(sh, 25);
+          const op = opOf(a);
+          if (op && !op.done && op.stage !== 'assault') { a.state = 'muster'; a.rx = a.x; a.ry = a.y; if (op.stage !== 'land') { op.stage = 'land'; op.landT = S.clock; } } // 교두보: 다른 배가 닿을 때까지 해안을 지킨다
+          const msg = (AF ? AF.base + '의 ' : '') + a.cmd.title + ' ' + a.cmd.name + '이(가) 군사 ' + Math.round(a.size) + '명을 이끌고 ' + setName(t) + ' 앞바다에 상륙했다.' + (sh.cmd ? ' 배는 ' + sh.cmd.title + ' ' + sh.cmd.name + '이(가) 몰았다.' : '');
+          if (op) opLog(op, msg); else { log(msg, 'war'); news('naval', setName(t) + ' 해안 상륙', msg, t.x, t.y); }
+        }
+        sh.op = null; sh.beach = null; sh.bestD = null; sh.state = 'back'; continue;
       }
       if (sh.type === 'war') {
         if (t.fid === sh.fid || !F.war[t.fid]) { sh.bT += dt; if (sh.bT > 25) sh.state = 'back'; continue; }
@@ -2191,6 +2572,9 @@ function updateShips(dt) {
       if (Math.hypot(home.dock % W + 0.5 - sh.x, ((home.dock / W) | 0) + 0.5 - sh.y) > 1.1) { if (!shipGo(sh, home.dock, v)) sh.stuck++; if (sh.stuck > 80) { sh.x = home.dock % W + 0.5; sh.y = ((home.dock / W) | 0) + 0.5; sh.stuck = 0; } continue; }
       if (sh.type === 'trade' && sh.cargo) { const k = sh.cargo.good; const v2 = sh.cargo.qty * GOODS[k].price * 1.3; home.wealth += v2 * 0.6; home.tradeQ += v2 * 0.4; home.has[k] = S.year + 2; S.tradeYear += v2; S.goodVol[k] = (S.goodVol[k] || 0) + v2; sh.cargo = null; }
       if (sh.army) { const a = sh.army; sh.army = null; home.pop += a.size * (1 - (a.mf || 0)); releaseGen(a); }
+      if (sh.colony) { home.pop += sh.colony.pop; home.food += sh.colony.food; sh.colony = null; }
+      if (sh.op) { const op = opOf(sh); sh.op = null; if (op && op.kind === 'colony') endOp(op, 'fail', '개척민이 되돌아옴'); }
+      sh.beach = null; sh.wp = null; sh.bestD = null;
       sh.state = 'dock'; sh.wait = 3 + rnd() * 4;
     }
   }
@@ -2439,10 +2823,12 @@ const ABSURD = [
   '꿀을 훔치려다 벌떼에 쫓겨 연못에 뛰어들었는데 헤엄을 칠 줄 몰랐다.', '장승에게 절을 하다 넘어진 장승에 깔렸다.', '잔칫집에서 국수를 스무 그릇째 먹다 쓰러졌다.'
 ];
 const ABSURD_KING = ['수라상의 인절미를 급히 드시다 목이 막혀 승하했다.', '토끼 사냥에서 토끼를 쫓다 말에서 떨어져 승하했다.', '대궐 연못의 큰 잉어를 손수 잡겠다며 뛰어들었다가 승하했다.', '신하들과 누가 술이 더 센지 내기하다 승하했다.', '용상에서 졸다 굴러떨어져 승하했다.', '불로초라며 바친 버섯을 드시고 승하했다.'];
+const ABSURD_P = 0.0000001; // 0.00001% · 백성·장군은 한 철마다, 왕은 한 해(4철)마다 굴린다
 const ABSURD_GEN = ['승전 잔치에서 술독에 빠져 죽었다.', '말 위에서 졸다 떨어져 죽었다.', '자기 깃발 장대에 걸려 넘어져 죽었다.', '적의 함정을 살펴보겠다며 직접 밟아 보다 빠져 죽었다.', '진중에서 장기를 두다 이긴 기쁨에 너무 웃다 숨이 넘어갔다.'];
 function absurdStep() {
   let tp = 0; for (const s of S.sets.values()) tp += s.pop;
-  let n = 0; const lam = tp * 0.0000001 / 4; if (rnd() < lam) n = 1; if (rnd() < lam * lam / 2) n++;
+  // 황당한 죽음: 한 사람당 한 철에 0.00001% (= 0.0000001)
+  let n = 0; const lam = tp * ABSURD_P; if (rnd() < lam) n = 1; if (rnd() < lam * lam / 2) n++;
   for (let k = 0; k < n; k++) {
     let r = rnd() * tp, s = null; for (const o of S.sets.values()) { r -= o.pop; if (r <= 0) { s = o; break; } } if (!s || s.pop < 2) continue;
     s.pop -= 1; const who = pick(ABSURD_JOB) + ' ' + pick(SUR2) + pick(GIV2) + pick(GIV2); const how = pick(ABSURD);
@@ -2450,7 +2836,7 @@ function absurdStep() {
     S.absurd.unshift({ y: S.year, msg }); if (S.absurd.length > 200) S.absurd.pop();
     log(msg, 'info'); news('absurd', setName(s) + ', 어이없는 죽음', msg, s.x, s.y);
   }
-  if (S.season === 0) for (const f of S.facs.values()) for (const g of (f.gens || [])) if (!g.dead && !g.busy && rnd() < 0.0000001) {
+  for (const f of S.facs.values()) for (const g of (f.gens || [])) if (!g.dead && !g.busy && rnd() < ABSURD_P) {
     g.dead = true; f.gens = f.gens.filter(x => x !== g); const how = pick(ABSURD_GEN); const msg = f.base + '의 ' + g.title + ' ' + g.name + '이(가) ' + how;
     S.absurd.unshift({ y: S.year, msg }); log(msg, 'info'); const [gx, gy] = capXY(f); news('absurd', g.title + ' ' + g.name + ', 허망한 최후', msg + ' 싸움터에서는 한 번도 지지 않았다는 이야기도 있다.', gx, gy); break;
   }
@@ -2491,15 +2877,17 @@ function seasonStep() {
 }
 function update(dt) {
   if (!S) return;
-  S.timer += dt; S.clock += dt; if (!FF.ext) { FF.budget = 2; FF.sbudget = 1; }
-  updateArmies(dt); updateCaravans(dt); updateBeasts(dt); updateShips(dt); navalBattleEnd(); updateHumans(dt); supplyStep(dt);
+  // 길찾기 예산은 한 걸음(update)마다 똑같이 채운다 → 프레임 속도와 상관없이 같은 결과
+  S.timer += dt; S.clock += dt; FF.budget = FF.per || 2; FF.sbudget = 1;
+  updateArmies(dt); updateCaravans(dt); updateBeasts(dt); updateShips(dt); navalBattleEnd(); opsStep(dt); updateHumans(dt); supplyStep(dt);
   for (const e of S.fx) e.age += dt; S.fx = S.fx.filter(e => e.age < e.life);
   while (S.timer >= SEASON_LEN) { S.timer -= SEASON_LEN; seasonStep(); }
 }
 function totals() { let p = 0, c = 0, ou = 0; for (const s of S.sets.values()) { p += s.pop; if (s.outpost) ou++; else if (s.castle) c++; } const ranks = [0, 0, 0, 0]; for (const f of S.facs.values()) if (!f.bandit) ranks[f.rank]++; let gdp = 0; for (const s of S.sets.values()) gdp += s.gdp; return { ships: S.ships.length, beasts: S.beasts.length, gdp, caravans: S.caravans.length, walls: S.walls.size, pop: p, wander: S.humans.length, sets: S.sets.size, castles: c, outposts: ou, facs: S.facs.size - 1, ranks, armies: S.armies.length }; }
 
-function frameBudget(n) { FF.ext = true; FF.budget = n; FF.sbudget = 1; }
-return { FTRAITS, GTRAITS, FT_MAX, FT_BASE, GT_MAX, GT_BASE, toggleTrait, toggleGTrait, ADM_RANKS, ADM_XP, VET_NAMES, VET_XP, CULTURES, TALENT_TYPES, GEO_LAKES, frameBudget, STYLES, SHIPS, GEN_RANKS, GEN_XP, SC, HAN_R, BEASTS, summonBeast, GOODS, equip, WALL_HP, godWall, godDismantle, TRAITS, POLS, POL_NAME, POL_FX, setPolicy, W, H, K: 8, SEASON_LEN, RANKS, SEASONS, GOV, init, update, summon, smite, addZone, setMode, setGov, totals, facName, setName, defend, get S() { return S; }, get T() { return T; }, ll, seasonStep };
+function frameBudget(n) { FF.per = n; }
+function getSeed() { return WSEED; }
+return { getSeed, OP_KIND, opOf, FTRAITS, GTRAITS, FT_MAX, FT_BASE, GT_MAX, GT_BASE, toggleTrait, toggleGTrait, ADM_RANKS, ADM_XP, VET_NAMES, VET_XP, CULTURES, TALENT_TYPES, GEO_LAKES, frameBudget, STYLES, SHIPS, GEN_RANKS, GEN_XP, SC, HAN_R, BEASTS, summonBeast, GOODS, equip, WALL_HP, godWall, godDismantle, TRAITS, POLS, POL_NAME, POL_FX, setPolicy, W, H, K: 8, SEASON_LEN, RANKS, SEASONS, GOV, init, update, summon, smite, addZone, setMode, setGov, totals, facName, setName, defend, get S() { return S; }, get T() { return T; }, ll, seasonStep };
 })();
 if (typeof module !== 'undefined') module.exports = Sim;
 
@@ -2535,7 +2923,7 @@ function resize(force) {
 function zoomAt(mx, my, f) { const ns = clamp(view.s * f, view.fit * 0.55, view.fit * 5.5 * ZS); const k = ns / view.s; view.x = mx - (mx - view.x) * k; view.y = my - (my - view.y) * k; view.s = ns; clampView(); }
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const ZS = Sim.H / 221;
-const GEO = [['백두산', 128.08, 42.06, 'm'], ['관모봉', 129.2, 41.8, 'm'], ['개마고원', 127.4, 40.85, 'm'], ['묘향산', 126.2, 40.05, 'm'], ['금강산', 128.15, 38.7, 'm'], ['설악산', 128.47, 38.17, 'm'], ['오대산', 128.6, 37.85, 'm'], ['태백산', 128.92, 37.15, 'm'], ['소백산', 128.48, 37.0, 'm'], ['속리산', 127.87, 36.59, 'm'], ['덕유산', 127.75, 35.91, 'm'], ['지리산', 127.73, 35.39, 'm'], ['한라산', 126.53, 33.42, 'm'], ['압록강', 125.4, 40.48, 'r'], ['두만강', 129.6, 42.38, 'r'], ['대동강', 125.95, 39.25, 'r'], ['청천강', 125.9, 39.75, 'r'], ['한강', 127.0, 37.62, 'r'], ['임진강', 127.0, 37.95, 'r'], ['금강', 127.0, 36.32, 'r'], ['낙동강', 128.55, 35.75, 'r'], ['영산강', 126.75, 35.1, 'r'], ['섬진강', 127.55, 35.25, 'r'], ['남강', 128.05, 35.3, 'r'], ['요하', 122.6, 41.5, 'r'], ['송화강', 126.5, 44.6, 'r'], ['목단강', 129.45, 45.1, 'r'], ['혼강', 125.8, 41.65, 'r'], ['천산', 123.0, 40.65, 'm'], ['장광재령', 128.6, 44.35, 'm'], ['완다산', 131.4, 45.35, 'm'], ['만주 벌판', 124.3, 44.0, 'p'], ['요동', 122.9, 40.2, 'p'], ['연해주', 131.6, 44.6, 'p'], ['대마도', 129.36, 34.62, 'p'], ['규슈', 130.8, 33.2, 'p']].map(g => { const p = Sim.ll(g[1], g[2]); return [g[0], p[0], p[1], g[3]]; }).concat(Sim.GEO_LAKES.map(l => { const p = Sim.ll(l[1], l[2]); return [l[0], p[0], p[1] + 1.8, 'l']; }));
+const GEO = [['백두산', 128.08, 42.06, 'm'], ['관모봉', 129.2, 41.8, 'm'], ['개마고원', 127.4, 40.85, 'm'], ['묘향산', 126.2, 40.05, 'm'], ['금강산', 128.15, 38.7, 'm'], ['설악산', 128.47, 38.17, 'm'], ['오대산', 128.6, 37.85, 'm'], ['태백산', 128.92, 37.15, 'm'], ['소백산', 128.48, 37.0, 'm'], ['속리산', 127.87, 36.59, 'm'], ['덕유산', 127.75, 35.91, 'm'], ['지리산', 127.73, 35.39, 'm'], ['한라산', 126.53, 33.42, 'm'], ['압록강', 125.4, 40.48, 'r'], ['두만강', 129.6, 42.38, 'r'], ['대동강', 125.95, 39.25, 'r'], ['청천강', 125.9, 39.75, 'r'], ['한강', 127.0, 37.62, 'r'], ['임진강', 127.0, 37.95, 'r'], ['금강', 127.0, 36.32, 'r'], ['낙동강', 128.55, 35.75, 'r'], ['영산강', 126.75, 35.1, 'r'], ['섬진강', 127.55, 35.25, 'r'], ['남강', 128.05, 35.3, 'r'], ['요하', 122.6, 41.5, 'r'], ['송화강', 126.5, 44.6, 'r'], ['목단강', 129.45, 45.1, 'r'], ['혼강', 125.8, 41.65, 'r'], ['천산', 123.0, 40.65, 'm'], ['장광재령', 128.6, 44.35, 'm'], ['완다산', 131.4, 45.35, 'm'], ['만주 벌판', 124.3, 44.0, 'p'], ['요동', 122.9, 40.2, 'p'], ['연해주', 131.6, 44.6, 'p'], ['대마도', 129.36, 34.62, 'p'], ['규슈', 130.8, 33.2, 'p'], ['산동', 121.45, 37.12, 'p'], ['탐라', 126.55, 33.62, 'p']].map(g => { const p = Sim.ll(g[1], g[2]); return [g[0], p[0], p[1], g[3]]; }).concat(Sim.GEO_LAKES.map(l => { const p = Sim.ll(l[1], l[2]); return [l[0], p[0], p[1] + 1.8, 'l']; }));
 // ---------- settings ----------
 const SET_ROWS = [
   ['fps', '프레임 제한', [[30, '30'], [60, '60'], [120, '120'], [240, '240'], [0, '무제한']]],
@@ -2754,7 +3142,7 @@ function hash(n) { const x = Math.sin(n * 127.1) * 43758.5453; return x - Math.f
 let tierVer = -1;
 function computeTiers() { const S = Sim.S; const arr = []; for (const s of S.sets.values()) { if (s.outpost) { s.tier = 0; continue; } arr.push([Sim.defend(s) + s.wealth * 0.08 + s.pop * 0.4 + (s.capital ? 60 : 0) + (s.castle ? 30 : 0), s]); } arr.sort((a, b) => b[0] - a[0]); const n = arr.length; arr.forEach(([sc, s], i) => { const q = i / Math.max(1, n); s.tier = q < 0.05 ? 3 : q < 0.2 ? 2 : q < 0.45 ? 1 : 0; }); tierVer = S.terrVer; }
 function fortTier(s) { if (tierVer !== Sim.S.terrVer) computeTiers(); return s.tier || 0; }
-function roofCol(c) { return { north: '#3c4048', west: '#5d6878', east: '#8a5634', gaya: '#7a5a3a', steppe: '#6b5a45', wa: '#3e4148' }[c] || '#5d6878'; }
+function roofCol(c) { return { north: '#3c4048', west: '#5d6878', east: '#8a5634', gaya: '#7a5a3a', steppe: '#6b5a45', wa: '#3e4148', hua: '#3f5f52' }[c] || '#5d6878'; }
 function fortShape(X, Y, r, castle) { ctx.beginPath(); if (castle) ctx.rect(X - r, Y - r, r * 2, r * 2); else ctx.arc(X, Y, r, 0, 7); }
 function wallStroke(X, Y, r, castle, w) { fortShape(X, Y, r, castle); ctx.lineJoin = 'round'; ctx.strokeStyle = '#2e261d'; ctx.lineWidth = w + 1.8; ctx.stroke(); ctx.strokeStyle = '#d3c9ae'; ctx.lineWidth = w; ctx.stroke(); ctx.setLineDash([1.2, 1.6]); ctx.strokeStyle = '#8f8468'; ctx.stroke(); ctx.setLineDash([]); ctx.strokeStyle = 'rgba(255,250,235,.55)'; ctx.lineWidth = 0.6; ctx.stroke(); }
 function curvedRoof(x, y, w, h, col) { ctx.fillStyle = col; ctx.beginPath(); ctx.moveTo(x - w / 2 - 1.5, y - h * 0.15); ctx.quadraticCurveTo(x - w / 2 + 1, y + h * 0.1, x - w / 2 + 1.6, y - h); ctx.lineTo(x + w / 2 - 1.6, y - h); ctx.quadraticCurveTo(x + w / 2 - 1, y + h * 0.1, x + w / 2 + 1.5, y - h * 0.15); ctx.lineTo(x + w / 2, y); ctx.lineTo(x - w / 2, y); ctx.closePath(); ctx.fill(); ctx.strokeStyle = 'rgba(0,0,0,.45)'; ctx.lineWidth = 0.5; ctx.stroke(); }
@@ -2828,6 +3216,7 @@ function drawLandmark(x, y, c) {
   else if (c === 'east') { ctx.fillStyle = '#d8c7a0'; ctx.beginPath(); ctx.moveTo(x - 3.6, y + 1); ctx.quadraticCurveTo(x - 4.2, y - 6, x - 1.8, y - 9); ctx.lineTo(x + 1.8, y - 9); ctx.quadraticCurveTo(x + 4.2, y - 6, x + 3.6, y + 1); ctx.closePath(); ctx.fill(); ctx.stroke(); ctx.fillStyle = '#a58f66'; ctx.fillRect(x - 2.4, y - 10.6, 4.8, 1.6); ctx.fillStyle = '#2a2018'; ctx.fillRect(x - 0.7, y - 5, 1.4, 1.4); }
   else if (c === 'gaya') { ctx.fillStyle = '#5b3d26'; ctx.beginPath(); ctx.moveTo(x - 4, y + 1); ctx.lineTo(x - 1.6, y - 8); ctx.lineTo(x + 1.6, y - 8); ctx.lineTo(x + 4, y + 1); ctx.closePath(); ctx.fill(); ctx.stroke(); ctx.fillStyle = 'rgba(255,' + (120 + Math.round(Math.random() * 60)) + ',40,.95)'; ctx.beginPath(); ctx.arc(x, y - 8.5, 1.4, 0, 7); ctx.fill(); ctx.fillStyle = 'rgba(90,85,80,.45)'; ctx.beginPath(); ctx.arc(x + 1, y - 12, 2, 0, 7); ctx.fill(); }
   else if (c === 'steppe') { ctx.strokeStyle = '#4a3420'; ctx.lineWidth = 0.9; ctx.beginPath(); for (const dx of [-3, 0, 3]) { ctx.moveTo(x + dx, y + 1); ctx.lineTo(x + dx, y - 10 + Math.abs(dx) * 0.6); } ctx.stroke(); const cols = ['#3b6fc4', '#e8e4da', '#c8382c']; [-3, 0, 3].forEach((dx, k) => { ctx.fillStyle = cols[k]; ctx.fillRect(x + dx, y - 9 + Math.abs(dx) * 0.6, 2.4, 1.2); }); ctx.fillStyle = '#9a9488'; ctx.fillRect(x - 2, y, 4, 1.6); }
+  else if (c === 'hua') { ctx.fillStyle = '#b3342a'; ctx.fillRect(x - 4.4, y - 7, 1.2, 8); ctx.fillRect(x + 3.2, y - 7, 1.2, 8); ctx.fillRect(x - 1.1, y - 6, 1, 7); ctx.fillRect(x + 0.1, y - 6, 1, 7); ctx.fillStyle = '#3f5f52'; ctx.beginPath(); ctx.moveTo(x - 6.2, y - 7); ctx.quadraticCurveTo(x - 3, y - 8, x - 2.4, y - 10.4); ctx.lineTo(x + 2.4, y - 10.4); ctx.quadraticCurveTo(x + 3, y - 8, x + 6.2, y - 7); ctx.closePath(); ctx.fill(); ctx.stroke(); ctx.fillStyle = '#e2b64a'; ctx.fillRect(x - 2, y - 6.4, 4, 1.2); }
   else if (c === 'wa') { ctx.fillStyle = '#c8382c'; ctx.fillRect(x - 3.2, y - 7, 1.1, 8); ctx.fillRect(x + 2.1, y - 7, 1.1, 8); ctx.fillRect(x - 4.4, y - 8, 8.8, 1.2); ctx.fillRect(x - 3.4, y - 5.8, 6.8, 0.8); ctx.fillStyle = '#1e1e1e'; ctx.fillRect(x - 4.6, y - 8.6, 9.2, 0.6); }
   ctx.restore();
 }
@@ -3173,6 +3562,33 @@ function drawCaravan(c) {
   ctx.fillStyle = '#6b4a2b'; ctx.fillRect(X + (c.hdx >= 0 ? 4 : -7), Y - 1, 3, 2.4);
 }
 const TOOLCOL = { beast: '230,120,200', summon: '255,238,170', smite: '255,120,100', bless: '120,210,110', curse: '220,160,70', plague: '160,100,200' };
+function opArrow(x0, y0, x1, y1, col, w, dash) {
+  const d = Math.hypot(x1 - x0, y1 - y0); if (d < 6) return; const ux = (x1 - x0) / d, uy = (y1 - y0) / d; const ex = x1 - ux * 4, ey = y1 - uy * 4;
+  ctx.strokeStyle = col; ctx.lineWidth = w; ctx.setLineDash(dash || []); ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(ex, ey); ctx.stroke(); ctx.setLineDash([]);
+  ctx.fillStyle = col; ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(ex - uy * 3.4 - ux * 3, ey + ux * 3.4 - uy * 3); ctx.lineTo(ex + uy * 3.4 - ux * 3, ey - ux * 3.4 - uy * 3); ctx.closePath(); ctx.fill();
+}
+// 작전계획: 목표 표지, 부대마다 집결지·목표로 가는 화살표, 상륙 지점
+function drawOps(S, vis, t) {
+  if (!S.ops || !S.ops.length) return;
+  const sc = 1 / view.s, lw = Math.max(1.2, 1.6 * sc);
+  ctx.save();
+  for (const op of S.ops) {
+    const f = S.facs.get(op.fid); if (!f) continue;
+    const tg = S.sets.get(op.tid); const TX = (tg ? tg.x : op.tx) * K, TY = (tg ? tg.y : op.ty) * K;
+    const near = vis(op.tx, op.ty, 40); const sel = st.sel && ((st.sel.type === 'fac' && st.sel.id === op.fid) || (st.sel.type === 'army' && S.armies.some(a => a.id === st.sel.id && a.op === op.id)));
+    ctx.globalAlpha = sel ? 0.95 : 0.7;
+    for (const a of S.armies) { if (a.op !== op.id || a.state === 'dead') continue; const gx = (a.rx != null && op.stage === 'muster') ? a.rx : (a.opRole === 'main' ? op.tx : a.tx), gy = (a.rx != null && op.stage === 'muster') ? a.ry : (a.opRole === 'main' ? op.ty : a.ty); if (gx == null || a.state === 'siege') continue; if (!vis(a.x, a.y, 30) && !near) continue; opArrow(a.x * K, a.y * K, gx * K, gy * K, f.color, lw * (a.opRole === 'main' ? 1.3 : 0.9), a.opRole === 'main' ? [] : [4, 3]);
+      if (a.rx != null && op.stage === 'muster') { ctx.strokeStyle = f.color; ctx.lineWidth = lw; ctx.beginPath(); ctx.arc(a.rx * K, a.ry * K, 5, 0, 7); ctx.stroke(); } }
+    for (const sh of S.ships) { if (sh.op !== op.id || !(sh.army || sh.colony)) continue; const tgt = sh.wp != null && sh.wp >= 0 ? sh.wp : sh.beach; if (tgt == null || tgt < 0) continue; const bx = (tgt % Sim.W + 0.5) * K, by = (((tgt / Sim.W) | 0) + 0.5) * K; opArrow(sh.x * K, sh.y * K, bx, by, f.color, lw, [6, 4]); }
+    if (op.beaches && op.stage !== 'assault') for (const b of op.beaches) { const bx = (b % Sim.W + 0.5) * K, by = (((b / Sim.W) | 0) + 0.5) * K; ctx.strokeStyle = '#fff'; ctx.lineWidth = lw; ctx.beginPath(); ctx.moveTo(bx, by - 4); ctx.lineTo(bx, by + 4); ctx.moveTo(bx - 3.5, by + 1); ctx.quadraticCurveTo(bx, by + 6, bx + 3.5, by + 1); ctx.moveTo(bx - 2.5, by - 2.5); ctx.lineTo(bx + 2.5, by - 2.5); ctx.stroke(); }
+    if (!near) continue;
+    const pulse = 0.5 + 0.5 * Math.sin(t * 3.2 + op.id); ctx.globalAlpha = 0.95;
+    if (op.kind === 'colony') { ctx.strokeStyle = f.color; ctx.lineWidth = lw * 1.3; ctx.setLineDash([3, 3]); ctx.beginPath(); ctx.arc(TX, TY, 12 + pulse * 3, 0, 7); ctx.stroke(); ctx.setLineDash([]); ctx.strokeStyle = '#2a1f14'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(TX, TY + 5); ctx.lineTo(TX, TY - 9); ctx.stroke(); ctx.fillStyle = f.color; ctx.fillRect(TX, TY - 9, 7, 4.5); }
+    else { ctx.strokeStyle = f.color; ctx.lineWidth = lw * 1.4; ctx.beginPath(); ctx.arc(TX, TY, 17 + pulse * 3, 0, 7); ctx.stroke(); ctx.beginPath(); for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { ctx.moveTo(TX + dx * 13, TY + dy * 13); ctx.lineTo(TX + dx * 24, TY + dy * 24); } ctx.stroke(); }
+    if (view.s > view.fit * 1.0 * ZS || sel) { const lab = op.name + (op.kind === 'colony' ? '' : ' · ' + Math.round(op.pNow * 100) + '%'); ctx.font = '700 ' + Math.round(Math.max(9.5, 10 * sc)) + 'px "Noto Sans KR",sans-serif'; ctx.textAlign = 'center'; ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(10,14,14,.85)'; ctx.fillStyle = '#ffe9b0'; ctx.strokeText(lab, TX, TY - 26); ctx.fillText(lab, TX, TY - 26); }
+  }
+  ctx.restore();
+}
 function frame(now) {
   const S = Sim.S; if (!S) return;
   if (terrVerDrawn !== S.terrVer) renderTerritory();
@@ -3223,6 +3639,7 @@ function frame(now) {
       if (far) { ctx.font = '700 ' + Math.round(Math.max(10, 12 * sc)) + 'px "Gowun Batang",serif'; ctx.textAlign = 'center'; ctx.lineWidth = Math.max(3, 3.5 * sc); ctx.strokeStyle = 'rgba(10,14,14,.85)'; ctx.fillStyle = '#fff3d0'; const lab = Sim.facName(f); ctx.strokeText(lab, X, Y + r + Math.max(11, 14 * sc)); ctx.fillText(lab, X, Y + r + Math.max(11, 14 * sc)); }
     }
   }
+  drawOps(S, vis, t);
   for (const w of (S.wrecks || [])) if (vis(w.x, w.y, 4)) drawWreck(w, t);
   for (const sh of S.ships) if (vis(sh.x, sh.y, 3)) drawShip(sh, t);
   for (const c of S.caravans) if (vis(c.x, c.y, 2)) drawCaravan(c);
@@ -3244,7 +3661,8 @@ function frame(now) {
 }
 
 // ---------- loop ----------
-let last = performance.now(), uiAcc = 0;
+let last = performance.now(), uiAcc = 0, simAcc = 0;
+const SIM_STEP = { 1: 1 / 30, 2: 1 / 30, 4: 0.1, 8: 0.1, 16: 0.18, 32: 0.25 };
 let rafHz = 60, lastDraw = 0, fpsN = 0, fpsT = 0, hzS = [];
 function tick(now) {
   if (now === undefined) now = performance.now();
@@ -3256,14 +3674,15 @@ function tick(now) {
 function measureHz(cb) { let n = 0, t0 = 0; function f(t) { if (!t0) t0 = t; if (++n < 31) requestAnimationFrame(f); else { rafHz = Math.round(30000 / (t - t0)); cb(); } } requestAnimationFrame(f); }
 function loop(now) {
   const dtReal = Math.min(0.1, Math.max(0, (now - last) / 1000)); last = now;
-  if (st.speed > 0) { Sim.frameBudget(st.speed >= 16 ? 2 : 3); const stp = st.speed >= 32 ? 0.25 : (st.speed >= 16 ? 0.18 : 0.1); let rem = Math.min(dtReal * st.speed * 2, 2.5); while (rem > 0) { const d = Math.min(stp, rem); Sim.update(d); rem -= d; } }
+  // 고정 걸음: 같은 속도라면 화면 프레임과 상관없이 늘 같은 크기로 시간을 나눠 돌린다 (씨앗 재현용)
+  if (st.speed > 0) { Sim.frameBudget(st.speed >= 16 ? 1 : 3); const stp = SIM_STEP[st.speed] || 0.1; simAcc += Math.min(dtReal * st.speed * 2, 2.5); let n = 0; while (simAcc >= stp - 1e-9 && n < 40) { Sim.update(stp); simAcc -= stp; n++; } if (n >= 40) simAcc = 0; }
   frame(now);
   drainSfx();
   uiAcc += dtReal; if (uiAcc > 0.4) { uiAcc = 0; updatePanel(); }
 }
 
 // ---------- panel ----------
-const NTAG = { war: '전쟁', peace: '평화협정', policy: '정책 발표', found: '건국', coup: '정변', succ: '왕위', rebel: '반란', fall: '함락', merge: '합병', end: '멸망', disaster: '재난', good: '풍년', god: '신의 뜻', wall: '축성', siege: '포위', beast: '요괴', han: '한강', naval: '해군', absurd: '황당', culture: '문화', talent: '인재', bandit: '도적' };
+const NTAG = { war: '전쟁', peace: '평화협정', policy: '정책 발표', found: '건국', coup: '정변', succ: '왕위', rebel: '반란', fall: '함락', merge: '합병', end: '멸망', disaster: '재난', good: '풍년', god: '신의 뜻', wall: '축성', siege: '포위', beast: '요괴', han: '한강', naval: '해군', absurd: '황당', culture: '문화', talent: '인재', bandit: '도적', op: '작전', colony: '개척' };
 const TRAIT_TX = { brave: '용맹한 왕이라 군대가 강하다.', kind: '인자해서 민심이 두텁다.', wise: '현명해서 농사가 더 잘된다.', greedy: '탐욕스러워 세금을 더 거두고 민심이 흔들린다.', cunning: '교활해서 전쟁을 즐긴다.' };
 function focusAt(x, y) { if (x == null) return; view.s = Math.max(view.s, view.fit * 3 * ZS); view.x = view.cw / 2 - x * K * view.s; view.y = view.ch / 2 - y * K * view.s; clampView(); }
 function newsCard(n) {
@@ -3275,10 +3694,10 @@ function newsCard(n) {
   el.addEventListener('click', () => { focusAt(n.x, n.y); close(); });
   setTimeout(close, 11000); return el;
 }
-const NCAT = [['policy', '정책', ['policy']], ['disaster', '재난·풍년', ['disaster', 'good']], ['war', '전쟁', ['war', 'fall', 'siege']], ['diplo', '외교', ['peace', 'merge']], ['court', '왕실·정변', ['found', 'coup', 'succ', 'rebel', 'end']], ['wall', '축성', ['wall']], ['beast', '요괴', ['beast']], ['han', '한강', ['han']], ['naval', '해군', ['naval']], ['absurd', '황당한 죽음', ['absurd']], ['culture', '문화·비석', ['culture']], ['talent', '인재', ['talent']], ['bandit', '도적', ['bandit']], ['god', '신의 뜻', ['god']]];
+const NCAT = [['policy', '정책', ['policy']], ['disaster', '재난·풍년', ['disaster', 'good']], ['war', '전쟁', ['war', 'fall', 'siege']], ['op', '작전', ['op']], ['colony', '개척', ['colony']], ['diplo', '외교', ['peace', 'merge']], ['court', '왕실·정변', ['found', 'coup', 'succ', 'rebel', 'end']], ['wall', '축성', ['wall']], ['beast', '요괴', ['beast']], ['han', '한강', ['han']], ['naval', '해군', ['naval']], ['absurd', '황당한 죽음', ['absurd']], ['culture', '문화·비석', ['culture']], ['talent', '인재', ['talent']], ['bandit', '도적', ['bandit']], ['god', '신의 뜻', ['god']]];
 const catOf = k => { for (const c of NCAT) if (c[2].includes(k)) return c[0]; return 'god'; };
 let newsOn = new Set(NCAT.map(c => c[0]));
-try { const sv = JSON.parse(localStorage.getItem('wbx-news-cats') || 'null'); if (Array.isArray(sv)) newsOn = new Set(sv); } catch (e) {}
+try { const sv = JSON.parse(localStorage.getItem('wbx-news-cats') || 'null'); if (Array.isArray(sv)) { newsOn = new Set(sv); const known = JSON.parse(localStorage.getItem('wbx-news-known') || '[]'); for (const c of NCAT) if (known.indexOf(c[0]) < 0 && sv.indexOf(c[0]) < 0 && (c[0] === 'op' || c[0] === 'colony')) newsOn.add(c[0]); } localStorage.setItem('wbx-news-known', JSON.stringify(NCAT.map(c => c[0]))); } catch (e) {}
 function renderCats() { $('news-cats').innerHTML = NCAT.map(c => '<button type="button" class="chip" data-cat="' + c[0] + '" aria-pressed="' + newsOn.has(c[0]) + '">' + c[1] + '</button>').join(''); }
 function showNews(S) {
   const fresh = S.news.filter(n => n.id > newsShown); if (!fresh.length) return; newsShown = fresh[fresh.length - 1].id;
@@ -3300,6 +3719,7 @@ function updatePanel() {
   $('wx-now').textContent = wt;
   document.querySelectorAll('[data-mode]').forEach(b => b.setAttribute('aria-pressed', b.dataset.mode === w.mode ? 'true' : 'false'));
   HT('fav-list').innerHTML = favList();
+  HT('op-list').innerHTML = opListHTML(S);
   // faction list
   const fl = [...S.facs.values()].sort((a, b) => (b.rank - a.rank) || (b.pop - a.pop)).slice(0, 12);
   HT('fac-list').innerHTML = fl.map(f => '<li><button class="frow" data-fid="' + f.id + '" aria-pressed="' + (st.sel && st.sel.type === 'fac' && st.sel.id === f.id) + '"><span class="sw" style="background:' + f.color + '"></span><span class="fn">' + Sim.facName(f) + '</span><span class="fm">' + (f.rank === 3 ? GOV[f.gov].name : (f.traits || []).map(k => Sim.FTRAITS[k][0]).join('·')) + '</span><span class="fp">' + num(f.pop) + '</span></button></li>').join('') || '<li class="muted">세력이 없습니다.</li>';
@@ -3330,8 +3750,8 @@ function updatePanel() {
     if (!a) { st.sel = null; box.innerHTML = '<p class="muted">군대가 해산했습니다.</p>'; }
     else {
       const f = S.facs.get(a.fid), t = S.sets.get(a.tid); const nh = Math.round(a.size * (a.hcav != null ? a.hcav : a.cav * 0.4)), nl = Math.round(a.size * (a.lcav != null ? a.lcav : a.cav * 0.6)), nc = nh + nl, na = Math.round(a.size * a.arc), ni = Math.round(a.size) - nc - na;
-      const stt = a.camp ? '야영하며 경계 중' : ({ march: a.kind === 'hunt' ? '적을 쫓는 중' : '행군 중', siege: '공성 중', breach: '성벽 공격 중', blockade: '포위 중', hold: '길목 차단 중', return: '귀환 중', roam: '산채 근처를 떠도는 중', melee: '들판에서 교전 중' }[a.state] || '');
-      box.innerHTML = '<h3><span class="sw" style="background:' + (f ? f.color : '#999') + '"></span>' + a.cmd.title + ' ' + a.cmd.name + '</h3><p class="muted">' + (f ? Sim.facName(f) : '') + ' · ' + stt + (a.fid === Sim.S.bid ? ' · 도적떼' + (a.kind === 'conquer' ? ' (무단 점령 시도)' : a.kind === 'raid' ? ' (약탈)' : '') : a.kind === 'hunt' ? ' · 토벌·요격' : a.kind === 'conquer' ? ' · 점령전' : a.kind === 'cut' ? ' · 보급로 차단' : a.kind === 'blockade' ? ' · 포위전' + (a.state === 'blockade' ? ' ' + Math.floor(a.bT / Sim.SEASON_LEN) + '철째' : '') : ' · 약탈전') + '</p><dl class="kv"><dt>병력</dt><dd>' + num(a.size) + '명</dd><dt>편제</dt><dd>중보병 ' + num(ni) + ' · 궁병 ' + num(na) + ' · 개마무사 ' + num(nh) + ' · 경기병 ' + num(nl) + '</dd><dt>훈련</dt><dd>' + vetHTML(a) + '</dd><dt></dt><dd>' + (a.mf > 0.02 ? ' · 용병 ' + Math.round(a.mf * 100) + '%' : '') + '</dd><dt>사기</dt><dd>' + Math.round(a.morale) + ' ' + bar(a.morale, 100, a.morale < 30 ? 'low' : '') + '</dd><dt>보급률</dt><dd>' + Math.round(a.supply) + '% ' + bar(a.supply, 100, a.supply < 30 ? 'low' : '') + (a.supply < 25 ? ' <b class="warn">굶주림</b>' : a.supply > 75 ? ' <span class="muted small">넉넉</span>' : '') + '</dd><dt>장비율</dt><dd>' + Math.round(a.eq == null ? 100 : a.eq) + '% ' + bar(a.eq == null ? 100 : a.eq, 150, (a.eq || 100) < 60 ? 'low' : '') + ((a.eq || 100) < 60 ? ' <b class="warn">무기 부족</b>' : (a.eq || 100) > 115 ? ' <span class="muted small">정예 무장</span>' : '') + '</dd><dt>전투력</dt><dd>보급·장비 ×' + logiUI(a).toFixed(2) + ' <span class="muted small">(보급·장비가 넉넉하면 사기와 공격이 오르고, 부족하면 떨어진다)</span></dd>' + (t && a.kind !== 'cut' ? '<dt>목표</dt><dd>' + Sim.setName(t) + '</dd>' : '') + '</dl>' + genBox(a.cmd) + gtGrid(a.cmd);
+      const stt = a.camp ? '야영하며 경계 중' : ({ muster: '집결지에서 다른 부대를 기다리는 중', march: a.kind === 'hunt' ? '적을 쫓는 중' : (a.op && a.rx != null ? '집결지로 가는 중' : '행군 중'), siege: '공성 중', breach: '성벽 공격 중', blockade: '포위 중', hold: '길목 차단 중', return: '귀환 중', roam: '산채 근처를 떠도는 중', melee: '들판에서 교전 중' }[a.state] || '');
+      box.innerHTML = '<h3><span class="sw" style="background:' + (f ? f.color : '#999') + '"></span>' + a.cmd.title + ' ' + a.cmd.name + '</h3><p class="muted">' + (f ? Sim.facName(f) : '') + ' · ' + stt + (a.fid === Sim.S.bid ? ' · 도적떼' + (a.kind === 'conquer' ? ' (무단 점령 시도)' : a.kind === 'raid' ? ' (약탈)' : '') : a.kind === 'hunt' ? ' · 토벌·요격' : a.kind === 'conquer' ? ' · 점령전' : a.kind === 'cut' ? ' · 보급로 차단' : a.kind === 'blockade' ? ' · 포위전' + (a.state === 'blockade' ? ' ' + Math.floor(a.bT / Sim.SEASON_LEN) + '철째' : '') : ' · 약탈전') + '</p><dl class="kv"><dt>병력</dt><dd>' + num(a.size) + '명</dd><dt>편제</dt><dd>중보병 ' + num(ni) + ' · 궁병 ' + num(na) + ' · 개마무사 ' + num(nh) + ' · 경기병 ' + num(nl) + '</dd><dt>훈련</dt><dd>' + vetHTML(a) + '</dd><dt></dt><dd>' + (a.mf > 0.02 ? ' · 용병 ' + Math.round(a.mf * 100) + '%' : '') + '</dd><dt>사기</dt><dd>' + Math.round(a.morale) + ' ' + bar(a.morale, 100, a.morale < 30 ? 'low' : '') + '</dd><dt>보급률</dt><dd>' + Math.round(a.supply) + '% ' + bar(a.supply, 100, a.supply < 30 ? 'low' : '') + (a.supply < 25 ? ' <b class="warn">굶주림</b>' : a.supply > 75 ? ' <span class="muted small">넉넉</span>' : '') + '</dd><dt>장비율</dt><dd>' + Math.round(a.eq == null ? 100 : a.eq) + '% ' + bar(a.eq == null ? 100 : a.eq, 150, (a.eq || 100) < 60 ? 'low' : '') + ((a.eq || 100) < 60 ? ' <b class="warn">무기 부족</b>' : (a.eq || 100) > 115 ? ' <span class="muted small">정예 무장</span>' : '') + '</dd><dt>전투력</dt><dd>보급·장비 ×' + logiUI(a).toFixed(2) + ' <span class="muted small">(보급·장비가 넉넉하면 사기와 공격이 오르고, 부족하면 떨어진다)</span></dd>' + (t && a.kind !== 'cut' ? '<dt>목표</dt><dd>' + Sim.setName(t) + '</dd>' : '') + opRow(Sim.opOf(a), a) + '</dl>' + genBox(a.cmd) + gtGrid(a.cmd);
     }
   } else if (st.sel.type === 'stele') {
     const sl = (S.steles || []).find(x => x.id === st.sel.id);
@@ -3342,10 +3762,10 @@ function updatePanel() {
     if (!sh) { st.sel = null; box.innerHTML = '<p class="muted">배가 사라졌습니다.</p>'; }
     else {
       const B = Sim.SHIPS[sh.type], f = S.facs.get(sh.fid), home = S.sets.get(sh.home), to = S.sets.get(sh.to);
-      const stt = { dock: '정박 중', sail: '항해 중', raid: '포구 공격 중', hunt: '적선 추격 중', back: '귀항 중', patrol: '초계 중' }[sh.state] || '';
-      const desc = { trade: '특산품을 싣고 바다 건너 항구와 교역한다. 수레보다 많이 싣고 값도 더 받는다.', war: '판옥선. 적의 배를 쫓아 가라앉히고 적 포구를 두들겨 교역을 막는다.', land: '군사를 싣고 바다를 건너 적의 해안에 내린다.' }[sh.type];
+      const stt = { dock: '정박 중', sail: sh.wp != null ? '집결 바다로 가는 중' : '항해 중', raid: '포구 공격 중', hunt: '적선 추격 중', back: '귀항 중', patrol: '초계 중', opwait: '집결 바다에서 다른 배를 기다리는 중', escort: '상륙 함대 호위 중', colony: '개척민을 싣고 새 땅으로 가는 중' }[sh.state] || '';
+      const desc = { trade: '특산품을 싣고 바다 건너 항구와 교역한다. 수레보다 많이 싣고 값도 더 받는다.', war: '판옥선. 적의 배를 쫓아 가라앉히고 적 포구를 두들겨 교역을 막는다. 상륙 작전 때는 상륙선을 호위한다.', land: '상륙선(군사 ' + Sim.SHIPS.land.cap + '명). 나라의 작전계획에 따라 여러 척이 함께 적 해안에 내리거나, 백성을 태워 탐라·산동 같은 바다 건너 빈 땅을 개척한다.' }[sh.type];
       box.innerHTML = '<h3><span class="sw" style="background:' + (f ? f.color : '#999') + '"></span>' + B.name + '</h3><p class="muted small" style="margin:2px 0 0">' + desc + '</p><dl class="kv">' + (sh.cmd ? '<dt>장수</dt><dd><b>' + sh.cmd.title + ' ' + sh.cmd.name + '</b> · 경험 ' + Math.round(sh.cmd.xp) + (Sim.ADM_XP[(sh.cmd.rank || 0) + 1] ? '/' + Sim.ADM_XP[(sh.cmd.rank || 0) + 1] : '') + ' · 격침 ' + (sh.cmd.sunk || 0) + '척<br><span class="muted small">명중 +' + 4 * (sh.cmd.rank || 0) + '%p · 포격 위력 ×' + (sh.cmd.skill || 1).toFixed(2) + '</span></dd>' : '') + '<dt>소속</dt><dd>' + (f ? Sim.facName(f) : '') + (home ? ' · 모항 ' + Sim.setName(home) : '') + '</dd><dt>상태</dt><dd>' + stt + (to && sh.state !== 'dock' && sh.state !== 'back' ? ' → ' + Sim.setName(to) : '') + '</dd><dt>선체</dt><dd>' + Math.round(sh.hp) + '/' + sh.maxhp + ' ' + bar(sh.hp, sh.maxhp, sh.hp < sh.maxhp * 0.35 ? 'low' : '') + '</dd>' +
-        (sh.cargo ? '<dt>짐</dt><dd>' + gsw(sh.cargo.good) + Sim.GOODS[sh.cargo.good].name + ' ' + num(sh.cargo.qty) + '</dd>' : '') + (sh.army ? '<dt>병력</dt><dd>' + num(sh.army.size) + '명 · ' + sh.army.cmd.title + ' ' + sh.army.cmd.name + '</dd>' : '') + (sh.earned ? '<dt>벌이</dt><dd>' + num(sh.earned) + '냥</dd>' : '') + (sh.kills ? '<dt>격침</dt><dd>' + sh.kills + '척</dd>' : '') + '<dt>유지비</dt><dd>철마다 ' + B.up + '냥</dd></dl>';
+        (sh.cargo ? '<dt>짐</dt><dd>' + gsw(sh.cargo.good) + Sim.GOODS[sh.cargo.good].name + ' ' + num(sh.cargo.qty) + '</dd>' : '') + (sh.army ? '<dt>병력</dt><dd>' + num(sh.army.size) + '명 · ' + sh.army.cmd.title + ' ' + sh.army.cmd.name + '</dd>' : '') + (sh.colony ? '<dt>개척민</dt><dd>' + num(sh.colony.pop) + '명 · 곡식 ' + num(sh.colony.food) + '</dd>' : '') + opRow(Sim.opOf(sh) || (sh.army ? Sim.opOf(sh.army) : null), null) + (sh.earned ? '<dt>벌이</dt><dd>' + num(sh.earned) + '냥</dd>' : '') + (sh.kills ? '<dt>격침</dt><dd>' + sh.kills + '척</dd>' : '') + '<dt>유지비</dt><dd>철마다 ' + B.up + '냥</dd></dl>';
     }
   } else if (st.sel.type === 'beast') {
     const b = S.beasts.find(x => x.id === st.sel.id);
@@ -3406,6 +3826,8 @@ function updatePanel() {
       { const gs = (f.gens || []).filter(g => !g.dead).sort((a, b) => b.xp - a.xp).slice(0, 6); if (gs.length) h += '<h4>장군단</h4><ul class="past">' + gs.map(g => '<li><button type="button" class="fx" data-favg="' + f.id + ':' + encodeURIComponent(g.name) + '" aria-pressed="' + !!g.fav + '" title="즐겨찾기">' + (g.fav ? '★' : '☆') + '</button>' + g.title + ' <b>' + g.name + (g.genius ? ' ★인재' : '') + '</b> ' + gTags(g) + ' <span class="muted">' + (Sim.STYLES[g.style] ? Sim.STYLES[g.style][0] + ' · ' : '') + Math.round(g.xp) + '경험 · ' + (g.wins || 0) + '승' + (g.losses || 0) + '패' + (g.busy ? ' · 출정 중' : '') + '</span></li>').join('') + '</ul>'; }
       if (f.adms && f.adms.filter(g => !g.dead).length) h += '<h4>수군 장수</h4><ul class="past">' + f.adms.filter(g => !g.dead).sort((a, b) => b.xp - a.xp).slice(0, 5).map(g => '<li>' + g.title + ' <b>' + g.name + '</b> <span class="muted">' + Math.round(g.xp) + '경험 · 격침 ' + (g.sunk || 0) + '척 · 해전 승리 ' + (g.wins || 0) + '</span></li>').join('') + '</ul>';
       { const fs = S.ships.filter(x => x.fid === f.id); const yards = [...S.sets.values()].filter(o => o.fid === f.id && o.yard).length; if (fs.length || yards) h += '<h4>수군</h4><p class="small" style="margin:0">조선소 ' + yards + '곳 · 무역선 ' + fs.filter(x => x.type === 'trade').length + ' · 판옥선 ' + fs.filter(x => x.type === 'war').length + ' · 상륙선 ' + fs.filter(x => x.type === 'land').length + '</p>'; }
+      { const act = S.ops.filter(o => o.fid === f.id), past = (S.opHist || []).filter(o => o.fid === f.id).slice(0, 4); const rec = f.opRec || { w: 0, l: 0 };
+        if (act.length || past.length) h += '<h4>작전계획 <span class="muted small">(성공 ' + rec.w + ' · 실패 ' + rec.l + ')</span></h4><ul class="oplist">' + act.map(opLi).join('') + past.map(opLi).join('') + '</ul>'; }
       if ((f.kings && f.kings.length) || f.king) h += '<h4>역대 왕</h4><button type="button" class="chip" data-kings="' + f.id + '">왕조 연대기 보기 · ' + ((f.kings ? f.kings.length : 0) + (f.king ? 1 : 0)) + '대</button>';
       if (false && f.past && f.past.length) h += '<h4>역대 왕</h4><ul class="past">' + f.past.slice().reverse().map(p => '<li>' + p.name + ' <span class="muted">' + p.from + '~' + p.to + '년 · ' + Sim.TRAITS[p.trait] + '</span></li>').join('') + '</ul>';
       box.innerHTML = h;
@@ -3424,6 +3846,26 @@ function updatePanel() {
   drawEcon(S, tt);
 }
 function setsOf(f) { return [...Sim.S.sets.values()].filter(o => o.fid === f.id); }
+// ---------- 작전계획 표시 ----------
+const OP_STAGE = { muster: '집결 중', assault: '총공격', load: '승선·집결', cross: '바다 건너는 중', land: '상륙·교두보', sail: '항해 중' };
+const OP_ROLE = { main: '본대', feint: '양동군 (이웃 고을을 쳐서 원군을 묶음)', cut: '별동대 (보급로 차단)' };
+const OP_RES = { success: ['성공', 'ok'], fail: ['실패', 'bad'], cancel: ['중지', ''], void: ['목표 소멸', ''] };
+function esc(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;'); }
+function opRow(op, a) {
+  if (!op) return '';
+  const lead = op.leadName ? ' · 총사령관 ' + esc(op.leadName) : '';
+  return '<dt>작전</dt><dd><b>' + esc(op.name) + '</b> · ' + Sim.OP_KIND[op.kind] + ' · ' + (OP_STAGE[op.stage] || '') + (a && a.opRole ? '<br><span class="muted small">역할: ' + OP_ROLE[a.opRole] + lead + '</span>' : (lead ? '<br><span class="muted small">' + lead.slice(3) + '</span>' : '')) + (op.kind !== 'colony' ? '<br>승산 ' + Math.round(op.pNow * 100) + '% ' + bar(op.pNow, 1, op.pNow < 0.4 ? 'low' : '') + ' <span class="muted small">(계획 때 ' + Math.round(op.p * 100) + '%)</span>' : '') + '</dd>';
+}
+function opLi(op) {
+  const S = Sim.S, f = S.facs.get(op.fid); const r = op.done ? OP_RES[op.res] || ['끝', ''] : null;
+  const tgt = op.kind === 'colony' ? op.tname : (S.facs.get(op.tfid) ? S.facs.get(op.tfid).base + '의 ' : '') + op.tname;
+  return '<li data-opx="' + op.tx.toFixed(1) + ',' + op.ty.toFixed(1) + '" data-opf="' + op.fid + '"><span class="opp ' + (r ? r[1] : '') + '">' + (r ? r[0] : (op.kind === 'colony' ? OP_STAGE[op.stage] : Math.round(op.pNow * 100) + '%')) + '</span>' + (f ? '<span class="sw" style="background:' + f.color + '"></span>' : '') + '<span class="opn">' + esc(op.name) + '</span> <span class="muted">' + Sim.OP_KIND[op.kind] + ' → ' + esc(tgt) + '</span><br><span class="muted small">' + (op.done ? op.yEnd + '년 · ' + esc(op.why || '') : (OP_STAGE[op.stage] || '') + ' · ' + (op.kind === 'colony' ? '개척민 ' + num(op.size) + '명' : (op.kind === 'amph' ? '상륙선 ' + op.n + '척' + (op.esc ? '·판옥선 ' + op.esc + '척' : '') : op.n + '개 군') + ' ' + num(op.size) + '명')) + '</span></li>';
+}
+function opListHTML(S) {
+  const act = S.ops.slice().sort((p, q) => q.size - p.size).slice(0, 8), past = (S.opHist || []).slice(0, 6);
+  if (!act.length && !past.length) return '<li class="muted" style="cursor:default">아직 세워진 작전이 없습니다. 전쟁 중인 연맹·왕국은 큰 성을 여러 군으로 협공하고, 조선소가 있는 나라는 상륙 작전과 개척 원정을 띄웁니다.</li>';
+  return act.map(opLi).join('') + (past.length ? '<li class="muted small" style="cursor:default;border:0;padding-top:8px">지난 작전</li>' + past.map(opLi).join('') : '');
+}
 function logiUI(a) { return (0.7 + 0.4 * clamp(a.supply / 100, 0, 1)) * (0.55 + 0.45 * clamp((a.eq == null ? 100 : a.eq) / 100, 0.4, 1.5)); }
 function vetHTML(a) {
   const lv = a.vet || 0, xp = a.axp || 0, nx = Sim.VET_XP[lv + 1];
@@ -3598,6 +4040,8 @@ $('fav-list').addEventListener('click', e => {
   else { const f = Sim.S.facs.get(g.fid); if (f && !g.dead) { st.sel = { type: 'fac', id: f.id }; const c = Sim.S.sets.get(f.capital) || [...Sim.S.sets.values()].find(s => s.fid === f.id); if (c) focusAt(c.x, c.y); } else { toast(g.dead ? g.name + '은(는) 이미 전사했습니다.' : '지금은 찾을 수 없습니다.'); return; } }
   updatePanel(); if (IS_MOBILE) mobileTab('sel');
 });
+function opClick(e) { const li = e.target.closest('[data-opx]'); if (!li) return; const [x, y] = li.dataset.opx.split(',').map(Number); st.sel = { type: 'fac', id: +li.dataset.opf }; focusAt(x, y); updatePanel(); if (IS_MOBILE) mobileTab('sel'); }
+$('op-list').addEventListener('click', opClick); $('sel-body').addEventListener('click', opClick);
 $('fac-list').addEventListener('click', e => { const b = e.target.closest('[data-fid]'); if (!b) return; st.sel = { type: 'fac', id: +b.dataset.fid }; updatePanel(); if (IS_MOBILE) mobileTab('sel'); });
 $('sel-body').addEventListener('pointerdown', e => {
   const kb = e.target.closest('[data-kings]'); if (kb) { openKings(+kb.dataset.kings); return; }
@@ -3615,12 +4059,17 @@ renderCats();
 $('news-cats').addEventListener('click', e => { const b = e.target.closest('[data-cat]'); if (!b) return; const c = b.dataset.cat; if (newsOn.has(c)) newsOn.delete(c); else newsOn.add(c); try { localStorage.setItem('wbx-news-cats', JSON.stringify([...newsOn])); } catch (er) {} renderCats(); logKey = ''; updatePanel(); });
 document.querySelectorAll('#mtabs [data-mt]').forEach(b => b.addEventListener('click', () => mobileTab(b.dataset.mt)));
 $('log').addEventListener('click', e => { const li = e.target.closest('[data-nid]'); if (!li) return; const n = Sim.S.news.find(x => x.id === +li.dataset.nid); if (n) focusAt(n.x, n.y); });
-function newWorld(preset) { st.sel = null; Sim.init(st.seed, preset); terrVerDrawn = -1; logSeqShown = -1; newsShown = 0; logKey = ''; $('news').innerHTML = ''; updatePanel(); }
+function readSeed() { const v = String($('seed').value || '').trim(); if (/^\d+$/.test(v)) return Number(v) % 1000000000; let h = 0; for (const ch of v) h = (Math.imul(h, 31) + ch.charCodeAt(0)) >>> 0; return v ? h % 1000000000 : Math.floor(Math.random() * 1000000000); }
+function newWorld(preset) { st.sel = null; const ws = readSeed(); $('seed').value = ws; simAcc = 0; Sim.init(st.seed, preset, ws); st.preset = preset; try { history.replaceState(null, '', '#seed=' + ws + (preset === 'empty' ? '&empty' : '')); } catch (e) {} terrVerDrawn = -1; logSeqShown = -1; newsShown = 0; logKey = ''; $('news').innerHTML = ''; updatePanel(); }
 $('new-tribes').addEventListener('click', () => newWorld('tribes'));
 $('new-empty').addEventListener('click', () => { newWorld('empty'); setTool('summon'); });
 window.addEventListener('keydown', e => { if (e.target.tagName === 'INPUT') return; if (e.code === 'Space') { e.preventDefault(); const b = document.querySelector('[data-speed="' + (st.speed === 0 ? 1 : 0) + '"]'); b.click(); } });
 
-newWorld('tribes'); renderTerrain(); setTool('select'); resize();
+$('seed-rand').addEventListener('click', () => { $('seed').value = Math.floor(Math.random() * 1000000000); toast('새 씨앗을 뽑았습니다. 시작 단추를 누르면 이 씨앗의 세계가 열립니다.'); });
+$('seed-copy').addEventListener('click', () => { const v = String(Sim.getSeed()); const done = () => toast('씨앗 ' + v + ' 을(를) 복사했습니다. 같은 씨앗을 넣고 시작하면 같은 세계가 됩니다.'); try { navigator.clipboard.writeText(v).then(done, () => toast('씨앗: ' + v)); } catch (e) { toast('씨앗: ' + v); } });
+$('seed').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); newWorld(st.preset || 'tribes'); } });
+{ const m = /seed=(\d+)/.exec(location.hash || ''); $('seed').value = m ? m[1] : Math.floor(Math.random() * 1000000000); newWorld(/empty/.test(location.hash || '') ? 'empty' : 'tribes'); }
+renderTerrain(); setTool('select'); resize();
 $('fpsbox').hidden = !cfg.showFps;
 $('open-set').addEventListener('click', openSettings);
 $('close-kings').addEventListener('click', () => { $('kings').hidden = true; });
