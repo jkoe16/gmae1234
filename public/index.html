@@ -5,7 +5,7 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Gowun+Batang:wght@400;700&family=Noto+Sans+KR:wght@400;500;700&display=swap">
 <link rel="stylesheet" href="style.css">
 <link rel="manifest" href="manifest.webmanifest">
-<meta name="theme-color" content="#1f7a6b">
+<meta name="theme-color" content="#10191b">
 <link rel="icon" href="icons/icon-192.png">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -17,17 +17,15 @@
   <h2>한반도 월드박스</h2>
   <p id="boot-msg">세계를 여는 중…</p>
   <div class="boot-bar" aria-hidden="true"><i></i></div>
-  <p class="boot-tip">처음 열 때는 동북아 땅을 빚느라 몇 초 걸립니다.</p>
+  <p class="boot-tip">처음엔 몇 초 걸립니다.</p>
 </div></div>
 <div class="wrap">
   <header>
-    <div>
-      <h1>한반도 월드박스</h1>
-      <p class="sub">부족이 모여 마을이 되고, 연맹을 거쳐 왕국이 됩니다. 신이 되어 인간을 내리고, 풍년과 가뭄을 다스려 보세요.</p>
-    </div>
-    <div style="display:flex;flex-direction:column;align-items:flex-end;gap:8px">
+    <div class="brand"><span class="seal" aria-hidden="true">天</span><h1>한반도 월드박스</h1></div>
+    <div class="hright">
       <div class="date" id="date">태초 0년 · 봄</div>
-      <div class="newbar" id="newbar"><label class="seedbox" for="seed" title="같은 씨앗을 넣고 시작하면 언제든 같은 세계가 다시 만들어집니다">씨앗 <input id="seed" type="text" inputmode="numeric" autocomplete="off" spellcheck="false" maxlength="24" aria-describedby="seed-hint"></label><button id="seed-rand" type="button" title="새 씨앗 뽑기" aria-label="새 씨앗 뽑기">🎲</button><button id="seed-copy" type="button" title="지금 세계의 씨앗 복사" aria-label="지금 세계의 씨앗 복사">⧉</button><button id="new-tribes" type="button">부족으로 시작</button><button id="new-empty" type="button">빈 땅에서 시작</button><button id="new-toggle" type="button" aria-expanded="false" aria-controls="newbar">🌏 새 세계</button><button id="install-app" type="button" aria-haspopup="dialog">📲 설치</button><button id="open-hist" type="button" aria-haspopup="dialog">📜 역사</button><button id="open-save" type="button" aria-haspopup="dialog">💾 저장</button><button id="open-set" type="button" aria-haspopup="dialog">⚙ 설정</button></div>
+      <div class="newbar" id="newbar"><button id="new-toggle" type="button" aria-expanded="false" aria-controls="newpop"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.7 3.8 5.7 3.8 9s-1.3 6.3-3.8 9c-2.5-2.7-3.8-5.7-3.8-9S9.5 5.7 12 3z"/></svg><span>새 세계</span></button><button id="install-app" type="button" aria-haspopup="dialog"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg><span>설치</span></button><button id="open-hist" type="button" aria-haspopup="dialog"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h10a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3z"/><path d="M5 17a3 3 0 0 1 3-3h10M9 8h6"/></svg><span>역사</span></button><button id="open-save" type="button" aria-haspopup="dialog"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h11l3 3v13H5z"/><path d="M8 4v5h7V4M8 20v-6h8v6"/></svg><span>저장</span></button><button id="open-set" type="button" aria-haspopup="dialog"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2.8v2.6M12 18.6v2.6M2.8 12h2.6M18.6 12h2.6M5.5 5.5l1.8 1.8M16.7 16.7l1.8 1.8M5.5 18.5l1.8-1.8M16.7 7.3l1.8-1.8"/></svg><span>설정</span></button>
+        <div class="newpop" id="newpop"><label class="seedbox" for="seed" title="같은 씨앗이면 같은 세계가 만들어집니다">씨앗 <input id="seed" type="text" inputmode="numeric" autocomplete="off" spellcheck="false" maxlength="24"></label><button id="seed-rand" type="button" title="새 씨앗 뽑기" aria-label="새 씨앗 뽑기">🎲</button><button id="seed-copy" type="button" title="지금 세계의 씨앗 복사" aria-label="지금 세계의 씨앗 복사">⧉</button><button id="new-tribes" type="button" class="primary">부족으로 시작</button><button id="new-empty" type="button">빈 땅에서 시작</button></div></div>
     </div>
   </header>
   <div class="layout">
@@ -51,10 +49,9 @@
           <button class="chip" data-speed="32" type="button" aria-pressed="false">32×</button>
         </div>
       </div>
-      <p class="hint" id="tool-tip"></p>
-      <div id="beast-row" class="seg2" role="group" aria-label="요괴 고르기" hidden><button class="chip sm" type="button" data-beast="tiger" aria-pressed="true">호랑이</button><button class="chip sm" type="button" data-beast="jsb" aria-pressed="false">장산범</button><button class="chip sm" type="button" data-beast="dokkaebi" aria-pressed="false">도깨비</button><button class="chip sm" type="button" data-beast="gumiho" aria-pressed="false">구미호</button><button class="chip sm" type="button" data-beast="bulgasari" aria-pressed="false">불가사리</button></div>
+            <div id="beast-row" class="seg2" role="group" aria-label="요괴 고르기" hidden><button class="chip sm" type="button" data-beast="tiger" aria-pressed="true">호랑이</button><button class="chip sm" type="button" data-beast="jsb" aria-pressed="false">장산범</button><button class="chip sm" type="button" data-beast="dokkaebi" aria-pressed="false">도깨비</button><button class="chip sm" type="button" data-beast="gumiho" aria-pressed="false">구미호</button><button class="chip sm" type="button" data-beast="bulgasari" aria-pressed="false">불가사리</button></div>
       <div id="radius-row" hidden><label for="radius">범위</label><input id="radius" type="range" min="3" max="18" value="6"><span id="radius-val">6</span></div>
-      <div class="mapwrap" id="vp"><canvas id="map" aria-label="한반도 지도"></canvas><div class="news" id="news" aria-live="polite"></div><div class="zoom"><button id="zin" type="button" aria-label="확대">+</button><button id="zout" type="button" aria-label="축소">−</button><button id="zfit" type="button" aria-label="전체 보기">전체</button><button id="zfull" type="button" aria-label="지도만 전체 화면으로 보기" title="지도만 전체 화면 (F)">⛶</button><button id="zdraw" type="button" aria-label="상황판 접기·펴기" title="상황판 접기·펴기">☰</button></div><div class="fullhint">Esc·F: 나가기 · Space: 멈춤 · 1~7: 속도</div><div class="help">휠: 확대·축소 · 끌기: 이동 · 금빛 점선=한강 유역 · 점선 길=보급로 · 군대·성벽·요괴를 눌러 보기</div><div class="resume" id="resume" hidden role="status"><span id="resume-msg"></span><button type="button" id="resume-go" class="primary">이어하기</button><button type="button" id="resume-x" aria-label="닫기">새로 시작</button></div><button type="button" class="mychip" id="mychip" hidden></button><div class="toast" id="toast" role="status"></div><div class="fpsbox" id="fpsbox" hidden></div></div>
+      <div class="mapwrap" id="vp"><canvas id="map" aria-label="한반도 지도"></canvas><p class="hint" id="tool-tip" role="status"></p><div class="news" id="news" aria-live="polite"></div><div class="zoom"><button id="zin" type="button" aria-label="확대">+</button><button id="zout" type="button" aria-label="축소">−</button><button id="zfit" type="button" aria-label="전체 보기">전체</button><button id="zfull" type="button" aria-label="지도만 전체 화면으로 보기" title="지도만 전체 화면 (F)">⛶</button><button id="zdraw" type="button" aria-label="상황판 접기·펴기" title="상황판 접기·펴기">☰</button></div><div class="fullhint">Esc·F: 나가기 · Space: 멈춤 · 1~7: 속도</div><div class="help">휠 확대 · 끌어 이동 · 눌러 살펴보기</div><div class="resume" id="resume" hidden role="status"><span id="resume-msg"></span><button type="button" id="resume-go" class="primary">이어하기</button><button type="button" id="resume-x" aria-label="닫기">새로 시작</button></div><button type="button" class="mychip" id="mychip" hidden></button><div class="toast" id="toast" role="status"></div><div class="fpsbox" id="fpsbox" hidden></div></div>
     </section>
     <aside class="side" aria-label="상황판">
       <div class="mtabs" id="mtabs" role="group" aria-label="상황판 보기"><button class="chip" type="button" data-mt="status">상황</button><button class="chip" type="button" data-mt="sel">선택</button><button class="chip" type="button" data-mt="fac">세력</button><button class="chip" type="button" data-mt="eco">경제</button><button class="chip" type="button" data-mt="log">연대기</button><button class="chip sheet-x" type="button" id="sheet-x" aria-label="상황판 접기" hidden>▾</button></div>
@@ -73,7 +70,7 @@
           <button data-mode="drought" type="button" aria-pressed="false">가뭄</button>
         </div>
         <p class="wx-now"><span class="muted">지금</span> <b id="wx-now">평년</b></p>
-        <p class="muted small" style="margin:6px 0 0">가을 수확이 한 해 식량을 정합니다. 곳간을 채워 둔 곳은 흉년을 견딥니다.</p>
+        <p class="muted small" style="margin:6px 0 0">가을 수확이 한 해 식량이 됩니다.</p>
       </div>
       <div class="card" data-pane="sel"><h2>선택</h2><div id="sel-body"></div></div>
       <div class="card" data-pane="fac"><h2>★ 즐겨찾기</h2><ul id="fav-list" class="favl"></ul></div>
@@ -88,39 +85,36 @@
 <div class="modal" id="settings" hidden><div class="mbox" role="dialog" aria-modal="true" aria-labelledby="set-title">
   <div class="mhead"><h2 id="set-title">설정</h2><button type="button" class="x" id="close-set" aria-label="닫기">×</button></div>
   <h4>그래픽 품질</h4><div class="seg" id="set-preset" role="group" aria-label="그래픽 품질"><button type="button" data-preset="low">최저</button><button type="button" data-preset="mid">중간</button><button type="button" data-preset="high">최고</button><button type="button" data-preset="custom" disabled>사용자 지정</button></div>
-  <p class="muted small" style="margin:6px 0 0">품질을 고르면 아래 세부 설정이 자동으로 맞춰집니다. 세부 설정을 바꾸면 사용자 지정이 됩니다.</p>
-  <div id="set-rows"></div>
+  <details class="more"><summary>세부 설정</summary><div id="set-rows"></div></details>
   <h4>소리</h4>
-  <div class="vrow"><label for="v-master">전체 음량</label><input type="range" id="v-master" min="0" max="100"><span id="v-master-v"></span></div>
+  <div class="vrow"><label for="v-master">전체</label><input type="range" id="v-master" min="0" max="100"><span id="v-master-v"></span></div>
   <div class="vrow"><label for="v-bgm">배경음악</label><input type="range" id="v-bgm" min="0" max="100"><span id="v-bgm-v"></span></div>
   <div class="vrow"><label for="v-sfx">효과음</label><input type="range" id="v-sfx" min="0" max="100"><span id="v-sfx-v"></span></div>
-  <p class="muted small" style="margin:6px 0 0">배경음악은 가야금·대금·장구로 짠 국악풍 곡이 실시간으로 만들어집니다. 평화로울 땐 느린 평조 가락, 전쟁이 번지면 빠른 계면조 장단으로 바뀝니다. 화면을 한 번 누르면 소리가 시작됩니다.</p>
-  <h4>앱으로 설치</h4>
-  <p class="muted small" style="margin:0">한 번 열어 두면 인터넷이 없어도 켜집니다. 크롬·엣지·삼성 인터넷에서는 위쪽 <b>📲 설치</b> 단추(또는 주소창의 설치 아이콘)로, 아이폰·아이패드 사파리에서는 <b>공유 → 홈 화면에 추가</b>로 앱처럼 설치할 수 있습니다.</p>
+  <p class="muted small" style="margin:6px 0 0">국악풍 음악이 평화·전쟁에 따라 바뀝니다. 화면을 한 번 누르면 소리가 납니다.</p>
   <div class="mfoot"><button type="button" id="set-reset">기본값으로</button><button type="button" id="set-done" class="primary">닫기</button></div>
 </div></div>
 <div class="modal" id="saves" hidden><div class="mbox" role="dialog" aria-modal="true" aria-labelledby="saves-title">
   <div class="mhead"><h2 id="saves-title">저장·불러오기</h2><button type="button" class="x" id="close-saves" aria-label="닫기">×</button></div>
-  <p class="muted small" style="margin:4px 0 0">세계는 이 브라우저 안에 저장되어 인터넷이 없어도 이어서 할 수 있습니다. 자동 저장은 3분마다, 멈춤을 누를 때, 창을 닫거나 다른 앱으로 넘어갈 때 됩니다.</p>
+  <p class="muted small" style="margin:4px 0 0">이 기기에 저장됩니다. 자동 저장은 3분마다, 그리고 창을 닫을 때 됩니다.</p>
   <ul class="slots" id="slot-list"></ul>
   <label class="autorow" for="autosave"><input type="checkbox" id="autosave"> 자동 저장 켜기</label>
   <h4>파일로 옮기기</h4>
-  <p class="muted small" style="margin:0">다른 기기나 다른 브라우저로 옮기려면 지금 세계를 파일로 내려받았다가 거기서 불러오세요.</p>
-  <div class="mfoot"><button type="button" id="save-export">지금 세계 파일로 내려받기</button><button type="button" id="save-import-btn">파일 불러오기</button><input type="file" id="save-import" accept=".kwb,application/octet-stream,application/gzip" hidden></div>
+  <p class="muted small" style="margin:0">다른 기기로 옮길 때 씁니다.</p>
+  <div class="mfoot"><button type="button" id="save-export">파일로 내려받기</button><button type="button" id="save-import-btn">파일 불러오기</button><input type="file" id="save-import" accept=".kwb,application/octet-stream,application/gzip" hidden></div>
 </div></div>
 <div class="modal" id="hist" hidden><div class="mbox wide" role="dialog" aria-modal="true" aria-labelledby="hist-title">
   <div class="mhead"><h2 id="hist-title">역사</h2><button type="button" class="x" id="close-hist" aria-label="닫기">×</button></div>
   <div class="tabs" role="group" aria-label="역사 보기"><button class="chip" type="button" data-ht="chron" aria-pressed="true">연표</button><button class="chip" type="button" data-ht="replay" aria-pressed="false">영토 변화</button><button class="chip" type="button" data-ht="ach" aria-pressed="false">업적</button></div>
-  <div data-hp="chron"><p class="muted small" style="margin:0 0 6px">나라가 서고 무너진 큰 일들입니다. 누르면 지도에서 그곳을 보여 줍니다.</p><ul class="chron" id="chron-list"></ul></div>
+  <div data-hp="chron"><p class="muted small" style="margin:0 0 6px">누르면 지도에서 그곳을 보여 줍니다.</p><ul class="chron" id="chron-list"></ul></div>
   <div data-hp="replay" hidden><div class="replay-wrap"><canvas id="replay" width="330" height="381" aria-label="영토 변화 지도"></canvas></div>
     <div class="replay-ctl"><button type="button" class="chip" id="rp-play" aria-label="재생">▶ 재생</button><input type="range" id="rp-pos" min="0" max="0" value="0" aria-label="연도"><b id="rp-year">태초 0년</b></div>
-    <p class="muted small" style="margin:6px 0 0">2년마다 남긴 영토 지도입니다. 저장한 세계에도 함께 저장됩니다.</p></div>
+    <p class="muted small" style="margin:6px 0 0">2년마다 남긴 영토 지도입니다.</p></div>
   <div data-hp="ach" hidden><p class="muted small" style="margin:0 0 6px" id="ach-sum"></p><ul class="achs" id="ach-list"></ul></div>
 </div></div>
 <div class="modal" id="inst" hidden><div class="mbox" role="dialog" aria-modal="true" aria-labelledby="inst-title">
   <div class="mhead"><h2 id="inst-title">앱으로 설치하기</h2><button type="button" class="x" id="close-inst" aria-label="닫기">×</button></div>
   <div id="inst-body"></div>
-  <p class="muted small" style="margin:12px 0 0">설치하면 홈 화면·바탕화면에 아이콘이 생기고, 인터넷이 없어도 켜집니다. 설치하지 않아도 이 주소를 한 번 열어 두었다면 인터넷 없이 다시 열 수 있습니다.</p>
+  <p class="muted small" style="margin:12px 0 0">설치하면 아이콘이 생기고 인터넷 없이도 켜집니다.</p>
   <div class="mfoot"><button type="button" class="primary" id="inst-ok">알겠어요</button></div>
 </div></div>
 <div class="modal" id="kings" hidden><div class="mbox" role="dialog" aria-modal="true" aria-labelledby="kings-title">

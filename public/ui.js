@@ -17,6 +17,8 @@ let IS_MOBILE = false, curTab = 'status';
 let sheetOpen = false;
 // 휴대폰: 상황판은 아래에서 올라오는 판. 같은 탭을 다시 누르거나 ▾를 누르면 접힌다
 function setSheet(on) { sheetOpen = !!on; document.documentElement.classList.toggle('sheet-open', sheetOpen); const x = $('sheet-x'); if (x) x.hidden = !sheetOpen; }
+// 도구 설명은 지도 위에 잠깐 띄웠다가 흐려진다
+let tipT = 0; function showTip(t) { const el = document.getElementById('tool-tip'); el.textContent = t; el.classList.remove('fade'); clearTimeout(tipT); tipT = setTimeout(() => el.classList.add('fade'), 5000); }
 function fitMap() { if (!IS_MOBILE) { document.documentElement.style.removeProperty('--mapH'); return; } const vp = document.getElementById('vp'), tabs = document.getElementById('mtabs'); if (!vp) return; const top = vp.getBoundingClientRect().top + scrollY, bar = tabs ? tabs.offsetHeight + 14 : 64; document.documentElement.style.setProperty('--mapH', Math.max(320, Math.round(innerHeight - top - bar - 8)) + 'px'); }
 function mobileTab(t, tap) { if (IS_MOBILE && t) { if (tap && t === curTab && sheetOpen) setSheet(false); else setSheet(true); } if (t) curTab = t; if (t === 'sel' && !IS_MOBILE && document.documentElement.classList.contains('drawer-off') && !document.fullscreenElement && !document.documentElement.classList.contains('fullmap')) document.documentElement.classList.remove('drawer-off'); document.querySelectorAll('#mtabs [data-mt]').forEach(b => b.setAttribute('aria-pressed', b.dataset.mt === curTab ? 'true' : 'false')); document.querySelectorAll('.side > .card').forEach(c => c.classList.toggle('on', c.dataset.pane === curTab)); }
 function applyMobile() { const m = innerWidth <= 900 || (matchMedia('(pointer: coarse)').matches && innerWidth < 1100); IS_MOBILE = m; document.documentElement.classList.toggle('mobile', m); if (!m) setSheet(false); mobileTab(); requestAnimationFrame(fitMap); }
@@ -1061,7 +1063,8 @@ function updatePanel() {
   const S = Sim.S; const tt = Sim.totals();
   $('date').textContent = '태초 ' + S.year + '년 · ' + SEASONS[S.season];
   $('st-pop').textContent = num(tt.pop + tt.wander); $('st-sets').textContent = num(tt.sets); $('st-fac').textContent = num(tt.facs); $('st-arm').textContent = num(tt.armies);
-  $('st-ranks').textContent = '부족 ' + tt.ranks[0] + ' · 마을 ' + tt.ranks[1] + ' · 연맹 ' + tt.ranks[2] + ' · 왕국 ' + tt.ranks[3] + ' · 성 ' + tt.castles + ' · 전초 ' + tt.outposts + ' · 장성 ' + tt.walls + ' · 상단 ' + tt.caravans + ' · 요괴 ' + tt.beasts + ' · 배 ' + tt.ships;
+  // 0인 것은 빼고 있는 것만 보여 준다
+  $('st-ranks').textContent = [['부족', tt.ranks[0]], ['마을', tt.ranks[1]], ['연맹', tt.ranks[2]], ['왕국', tt.ranks[3]], ['성', tt.castles], ['전초', tt.outposts], ['장성', tt.walls], ['상단', tt.caravans], ['요괴', tt.beasts], ['배', tt.ships]].filter(x => x[1] > 0).map(x => x[0] + ' ' + x[1]).join(' · ');
   const w = S.weather; let wt = '평년';
   if (w.mode === 'abundant') wt = '신의 은총: 대풍작'; else if (w.mode === 'poor') wt = '신의 노여움: 흉작'; else if (w.mode === 'drought') wt = '신의 저주: 대가뭄';
   else if (w.ev) wt = { drought: '가뭄', cold: '냉해', good: '풍년', flood: '홍수' }[w.ev.type] + ' (남은 ' + w.ev.left + '철)';
@@ -1080,7 +1083,7 @@ function updatePanel() {
     else {
       const f = S.facs.get(s.fid); const res = s.food / Math.max(1, s.pop);
       box.innerHTML = '<h3>' + Sim.setName(s) + '</h3><p class="muted">' + (f ? '<span class="sw" style="background:' + f.color + '"></span>' + Sim.facName(f) : '') + (s.outpost ? ' · <b>' + (s.post === 'atk' ? '공격 기지' : '방어 기지') + '</b>' : '') + (s.starve > 0 ? ' · <b class="warn">기근</b>' : '') + (s.blkUntil > S.clock ? ' · <b class="warn">포위됨</b>' : '') + (s.han ? ' · <b style="color:var(--gold)">한강 유역</b>' : '') + '</p>' + (s.han ? '<p class="muted small" style="margin:2px 0 0">한강 유역: 날씨와 상관없이 늘 풍작(수확 1.3배) · 어로와 상업 1.4~1.5배 · 교역값 +30% · 더 크게 자람</p>' : '') +
-        '<dl class="kv"><dt>위세</dt><dd>' + (['보통', '★ 견고', '★★ 웅장', '★★★ 천하의 요새'][s.tier || 0]) + ' <span class="muted small">(방어력·재물·인구를 다른 고을과 견주어 정함)</span></dd>' + (s.riv && !s.han ? '<dt>농사</dt><dd>강변이라 수확 +10%</dd>' : '') +
+        '<dl class="kv"><dt>위세</dt><dd>' + (['보통', '★ 견고', '★★ 웅장', '★★★ 천하의 요새'][s.tier || 0]) + '</dd>' + (s.riv && !s.han ? '<dt>농사</dt><dd>강변이라 수확 +10%</dd>' : '') +
         '<dt>지형</dt><dd>' + (s.terrTag || '평지') + ((s.terrM || 1) > 1.02 ? ' · 방어 +' + Math.round(((s.terrM || 1) - 1) * 100) + '%' : '') + '</dd>' +
         '<dt>인구</dt><dd>' + num(s.pop) + (s.garrison ? ' (수비병 ' + num(s.garrison) + ')' : '') + '</dd>' +
         '<dt>곳간</dt><dd>' + num(s.food) + ' · ' + res.toFixed(1) + '철분 ' + bar(res, 8, res < 1.5 ? 'low' : '') + '</dd>' +
@@ -1169,7 +1172,7 @@ function updatePanel() {
       const w = names(f.war), tr = Object.keys(f.truce).filter(k3 => f.truce[k3] > S.year).map(k3 => S.facs.get(+k3)).filter(Boolean).map(x => '<span class="sw" style="background:' + x.color + '"></span>' + Sim.facName(x) + ' (~' + f.truce[x.id] + '년)');
       h += '<h4>외교</h4><p class="small" style="margin:0">전쟁: ' + (w.length ? w.join(' · ') : '<span class="muted">없음</span>') + '</p><p class="small" style="margin:2px 0 0">휴전: ' + (tr.length ? tr.join(' · ') : '<span class="muted">없음</span>') + '</p>';
       if (!f.bandit) { const own = f.traits || [];
-        h += '<h4>나라 특성 <span class="muted small">(기본 ' + Sim.FT_BASE + '개 · 눌러서 신의 뜻으로 주거나 거두기 · 최대 ' + Sim.FT_MAX + '개, 호전·평화는 함께 못 가짐)</span></h4>' +
+        h += '<h4>나라 특성 <span class="muted small">눌러서 주거나 거두기 · 최대 ' + Sim.FT_MAX + '개</span></h4>' +
           (own.length ? '<div class="trlist" style="margin:0 0 6px">' + own.map(k => '<b>' + Sim.FTRAITS[k][0] + '</b> ' + Sim.FTRAITS[k][1]).join('<br>') + '</div>' : '<p class="muted small" style="margin:0 0 6px">이 나라 백성에게는 뚜렷한 기풍이 없다.</p>') +
           '<div class="trgrid" role="group" aria-label="나라 특성">' + Object.keys(Sim.FTRAITS).map(k => '<button type="button" class="chip sm" data-ftrait="' + k + '" title="' + Sim.FTRAITS[k][1] + '" aria-pressed="' + (own.indexOf(k) >= 0) + '">' + Sim.FTRAITS[k][0] + '</button>').join('') + '</div>'; }
       if (f.talents && f.talents.length) h += '<h4>인재</h4><ul class="past">' + f.talents.slice().reverse().map(t => '<li><b>' + t.name + '</b> <span class="muted">' + Sim.TALENT_TYPES[t.type] + ' · ' + t.born + '년 ' + t.home + ' 출신 · ' + (t.dead ? (t.cause || '세상을 떠남') : '활약 중 (효과 1.5배)') + '</span></li>').join('') + '</ul>';
@@ -1230,7 +1233,7 @@ function gTags(g, full) {
 }
 function gtGrid(g) {
   const own = (g && g.traits) || [];
-  return '<h4>장군 특성 <span class="muted small">(기본 ' + Sim.GT_BASE + '개 · 눌러서 신의 뜻으로 주거나 거두기 · 최대 ' + Sim.GT_MAX + '개, 용맹·겁쟁이는 함께 못 가짐)</span></h4><div class="trgrid" role="group" aria-label="장군 특성">' +
+  return '<h4>장군 특성 <span class="muted small">눌러서 주거나 거두기 · 최대 ' + Sim.GT_MAX + '개</span></h4><div class="trgrid" role="group" aria-label="장군 특성">' +
     Object.keys(Sim.GTRAITS).map(k => '<button type="button" class="chip sm" data-gtrait="' + k + '" title="' + Sim.GTRAITS[k][1] + '" aria-pressed="' + (own.indexOf(k) >= 0) + '">' + Sim.GTRAITS[k][0] + '</button>').join('') + '</div>';
 }
 function fTags(f) { return (f.traits || []).map(k => '<span class="tr" title="' + Sim.FTRAITS[k][1] + '">' + Sim.FTRAITS[k][0] + '</span>').join('') || '<span class="muted">없음</span>'; }
@@ -1392,13 +1395,13 @@ function setTool(t) {
   st.tool = t; document.querySelectorAll('[data-tool]').forEach(b => b.setAttribute('aria-pressed', b.dataset.tool === t ? 'true' : 'false'));
   cv.style.cursor = t === 'select' ? 'pointer' : 'crosshair';
   $('radius-row').hidden = (t === 'select' || t === 'summon' || t === 'wall' || t === 'beast'); $('beast-row').hidden = t !== 'beast';
-  const tips = { select: '마을이나 성을 눌러 살펴봅니다.', summon: '뭍을 누르거나 끌면 인간이 내려옵니다. 다섯 이상 모이면 부족을 이룹니다.', smite: '범위 안의 사람, 마을, 군대를 쓸어버립니다.', bless: '범위 안의 농사가 1.5배 풍년이 됩니다.', curse: '범위 안에 가뭄이 듭니다. 저수지가 있으면 덜 상합니다.', plague: '범위 안의 인구가 철마다 줄어듭니다.', beast: '고른 요괴를 누른 곳에 풀어 놓습니다. 요괴는 신이 부를 때만 나타납니다. 천벌로 없앨 수 있습니다.', wall: '나라 영토에서 시작해 끌면 그 나라의 성벽이 곧바로 섭니다. 길목만 막거나, 바다에서 바다까지 반도를 가로질러도 됩니다.' };
-  $('tool-tip').textContent = tips[t];
+  const tips = { select: '마을·성·군대를 눌러 살펴봅니다.', summon: '뭍을 누르거나 끌어 사람을 내립니다. 다섯이 모이면 부족이 됩니다.', smite: '범위 안의 사람·마을·군대를 쓸어버립니다.', bless: '범위 안 농사가 1.5배 풍년이 됩니다.', curse: '범위 안에 가뭄이 듭니다.', plague: '범위 안 인구가 철마다 줄어듭니다.', beast: '고른 요괴를 누른 곳에 풉니다. 천벌로 없앨 수 있습니다.', wall: '나라 땅에서 시작해 끌면 성벽이 섭니다.' };
+  showTip(tips[t]);
 }
 document.querySelectorAll('[data-tool]').forEach(b => b.addEventListener('click', () => setTool(b.dataset.tool)));
 document.querySelectorAll('[data-speed]').forEach(b => b.addEventListener('click', () => { st.speed = +b.dataset.speed; document.querySelectorAll('[data-speed]').forEach(x => x.setAttribute('aria-pressed', x === b ? 'true' : 'false')); }));
 document.querySelectorAll('[data-mode]').forEach(b => b.addEventListener('click', () => { Sim.setMode(b.dataset.mode); updatePanel(); }));
-document.querySelectorAll('[data-beast]').forEach(b => b.addEventListener('click', () => { st.beast = b.dataset.beast; document.querySelectorAll('[data-beast]').forEach(x => x.setAttribute('aria-pressed', x === b ? 'true' : 'false')); $('tool-tip').textContent = Sim.BEASTS[st.beast].name + ': ' + Sim.BEASTS[st.beast].desc; }));
+document.querySelectorAll('[data-beast]').forEach(b => b.addEventListener('click', () => { st.beast = b.dataset.beast; document.querySelectorAll('[data-beast]').forEach(x => x.setAttribute('aria-pressed', x === b ? 'true' : 'false')); showTip(Sim.BEASTS[st.beast].name + ': ' + Sim.BEASTS[st.beast].desc); }));
 $('radius').addEventListener('input', e => { st.radius = +e.target.value; $('radius-val').textContent = st.radius; });
 $('fav-list').addEventListener('click', e => {
   const x = e.target.closest('[data-favx]'); if (x) { const g = st.favs[+x.dataset.favx]; if (g) setFav(g, false); updatePanel(); return; }
@@ -1482,6 +1485,8 @@ async function renderSlots() {
 function openSaves() { $('saves').hidden = false; renderSlots(); $('close-saves').focus(); }
 function closeSaves() { $('saves').hidden = true; $('open-save').focus(); }
 $('open-save').addEventListener('click', openSaves);
+// 새 세계 칸 밖을 누르면 접는다
+document.addEventListener('pointerdown', e => { if (document.documentElement.classList.contains('newbar-open') && !e.target.closest('#newpop, #new-toggle')) { document.documentElement.classList.remove('newbar-open'); $('new-toggle').setAttribute('aria-expanded', 'false'); requestAnimationFrame(fitMap); } });
 $('new-toggle').addEventListener('click', () => { const on = document.documentElement.classList.toggle('newbar-open'); $('new-toggle').setAttribute('aria-expanded', on ? 'true' : 'false'); requestAnimationFrame(fitMap); });
 // 새 세계를 연 뒤에는 휴대폰에서 메뉴를 다시 접는다
 ['new-tribes', 'new-empty'].forEach(id => $(id).addEventListener('click', () => { document.documentElement.classList.remove('newbar-open'); requestAnimationFrame(fitMap); $('new-toggle').setAttribute('aria-expanded', 'false'); }));
@@ -1662,7 +1667,7 @@ function installHelp() {
   // 안드로이드: 앱 파일(APK)로 받기를 맨 위에, 브라우저 설치는 그 아래에
   $('inst-body').innerHTML = android
     ? '<div class="inst-pick"><a class="inst-apk" href="' + APK_URL + '" rel="noopener">📦 APK 파일 받기</a>'
-      + '<p class="muted small">받은 <b>korea-worldbox.apk</b>를 열어 설치합니다. 처음 한 번은 <b>출처를 알 수 없는 앱 설치</b>를 허용해 주세요. 새 버전도 같은 곳에서 받아 덮어 깔면 저장한 세계가 그대로 남습니다.</p>'
+      + '<p class="muted small">받은 파일을 열어 설치하세요. 처음 한 번은 <b>알 수 없는 앱 설치</b>를 허용해야 합니다. 새 버전을 덮어 깔아도 저장은 남습니다.</p>'
       + (installEvt ? '<button type="button" class="inst-pwa" id="inst-pwa">📲 파일 없이 바로 설치</button>' : '') + '</div>'
       + (installEvt ? '' : '<h4>또는 브라우저 메뉴로 설치</h4>' + list)
     : list;
