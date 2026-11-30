@@ -382,3 +382,7 @@ html.mobile .mfoot { flex-wrap: wrap; }
 html.mobile .mfoot button { flex: 1 1 auto; min-height: 42px; }
 .mhead .x:focus:not(:focus-visible) { outline: none; }
 html.fullmap .side { display: none; }
+.inst-pick { display: grid; gap: 8px; margin-top: 10px; }
+.inst-pick p { margin: 0; line-height: 1.5; }
+.inst-apk { display: block; text-align: center; padding: 12px; border-radius: 10px; background: var(--accent); color: var(--accent-ink); font-weight: 700; font-size: 16px; text-decoration: none; }
+.inst-pwa { padding: 10px; border-radius: 10px; border: 1px solid var(--line); background: var(--soft); font-weight: 700; }
