@@ -1,14 +1,18 @@
 {
   "name": "korea-worldbox",
-  "version": "2.0.0",
+  "version": "2.6.0",
   "description": "한반도 월드박스 - 한반도 문명 시뮬레이션 게임",
   "main": "server.js",
   "scripts": {
-    "start": "node server.js"
+    "start": "node server.js",
+    "test": "node tests/check.js"
   },
   "engines": {
     "node": ">=18"
   },
   "license": "UNLICENSED",
-  "private": true
+  "private": true,
+  "devDependencies": {
+    "playwright": "1.63.0"
+  }
 }
