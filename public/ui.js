@@ -397,6 +397,8 @@ function settlementSprite(s, f, X, Y, R, tier, col) {
 // 글꼴·색·굵기·정렬은 지금 ctx 설정을 그대로 따른다 (ctx.strokeText + ctx.fillText 한 쌍과 같은 모습).
 const LBL = new Map(); let lblPix = 0; const lblMeasure = document.createElement('canvas').getContext('2d');
 if (document.fonts && document.fonts.addEventListener) document.fonts.addEventListener('loadingdone', () => { LBL.clear(); lblPix = 0; }); // 글꼴이 늦게 오면 다시 그린다
+// 숫자처럼 자주 바뀌는 글자(병력 수·피해·승산·길이)는 그릴 때마다 새 그림을 만들게 되어 오히려 느리다: 바로 그린다
+function dlabel(txt, x, y) { ctx.strokeText(txt, x, y); ctx.fillText(txt, x, y); }
 function tlabel(txt, x, y) {
   const sc = sprScale(), font = ctx.font, fill = ctx.fillStyle, stroke = ctx.strokeStyle, lw = ctx.lineWidth, al = ctx.textAlign;
   const key = sc + '|' + font + '|' + fill + '|' + stroke + '|' + lw + '|' + al + '|' + txt;
@@ -459,9 +461,10 @@ function drawSettlementStatic(s, f, X, Y, R, tier, col) {
   if (s.landmark) drawLandmark(X + R + 5, Y + 1, s.landmark);
   if (s.spec) { const g = Sim.GOODS[s.spec]; const dx = X - R - 1, dy = Y + R - 1; ctx.beginPath(); ctx.moveTo(dx, dy - 3.6); ctx.lineTo(dx + 3.6, dy); ctx.lineTo(dx, dy + 3.6); ctx.lineTo(dx - 3.6, dy); ctx.closePath(); ctx.fillStyle = g.col; ctx.fill(); ctx.strokeStyle = '#1a120b'; ctx.lineWidth = 0.9; ctx.stroke(); }
 }
-function drawSettlement(s, f, t) {
-  const X = s.x * K, Y = s.y * K; const col = f ? f.color : '#999';
-  const tier = fortTier(s); const R = s.outpost ? 7 : s.castle ? 9 + tier * 2.2 : clamp(5 + Math.sqrt(s.pop) * 0.7, 6, 17) + tier * 1.2;
+// 고을 그리기는 두 갈래: 잘 안 바뀌는 부분(정적 층)과 움직이는 부분(매 프레임)
+function setGeom(s) { const tier = fortTier(s); return [tier, s.outpost ? 7 : s.castle ? 9 + tier * 2.2 : clamp(5 + Math.sqrt(s.pop) * 0.7, 6, 17) + tier * 1.2]; }
+function drawSettlementBase(s, f) {
+  const X = s.x * K, Y = s.y * K; const col = f ? f.color : '#999'; const [tier, R] = setGeom(s);
   // 포구 잔교는 고을 그림 아래에 깐다 (멀리서 보면 1픽셀도 안 되므로 생략)
   if (s.port && s.dock >= 0 && view.s * view.dpr >= 0.3) {
     const DX = (s.dock % W + 0.5) * K, DY = (((s.dock / W) | 0) + 0.5) * K; ctx.strokeStyle = '#3a2614'; ctx.lineWidth = 3.6; ctx.beginPath(); ctx.moveTo(X, Y); ctx.lineTo(DX, DY); ctx.stroke(); ctx.strokeStyle = '#a77a4a'; ctx.lineWidth = 2.4; ctx.setLineDash([1.2, 0.8]); ctx.stroke(); ctx.setLineDash([]);
@@ -473,20 +476,48 @@ function drawSettlement(s, f, t) {
   const spr = settlementSprite(s, f, X, Y, R, tier, col);
   const q0 = ctx.imageSmoothingQuality; ctx.imageSmoothingQuality = 'low'; ctx.drawImage(spr.cv, X - spr.half, Y - spr.half, spr.half * 2, spr.half * 2); ctx.imageSmoothingQuality = q0;
   if (s.build) { ctx.fillStyle = 'rgba(0,0,0,.5)'; ctx.fillRect(X - 8, Y + R + 2, 16, 3); ctx.fillStyle = '#f0c24b'; ctx.fillRect(X - 8, Y + R + 2, 16 * (1 - s.build.left / ({ wall: 2 + s.wall, res: 3, bar: 3 }[s.build.kind] || 2)), 3); }
-  // 사람·가축: 화면에서 1픽셀도 안 되게 작으면 그리지 않는다 (지도 전체를 볼 때 점 수천 개를 칠하느라 매우 느렸다). 그릴 때도 한 경로로 묶어 한 번에 칠한다.
-  if (view.s * view.dpr * 1.8 >= 0.9) {
+  const label = (s.capital || (st.sel && st.sel.type === 'set' && st.sel.id === s.id) || (cfg.labels === 1 && view.s > view.fit * 1.9 * ZS && (s.castle || s.pop > 90)) || (cfg.labels === 2 && view.s > view.fit * 1.4 * ZS));
+  if (label) { ctx.font = '600 10px "Noto Sans KR",sans-serif'; ctx.textAlign = 'center'; ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(10,14,14,.75)'; const txt = Sim.setName(s); const ly = Y + R + 13 + (tier >= 2 ? 7 : 0) + (tier >= 3 ? 6 : 0); ctx.fillStyle = '#f2f4f1'; tlabel(txt, X, ly); }
+}
+function drawSettlementLive(s, t, ppl, liv) {
+  const X = s.x * K, Y = s.y * K; const [, R] = setGeom(s);
+  if (ppl) {
     const np = Math.min(14, Math.floor(s.pop / 6));
-    ctx.fillStyle = '#1c1712'; ctx.beginPath();
-    for (let i = 0; i < np; i++) { const a = hash(s.id * 3 + i) * 6.283 + t * (0.12 + hash(i + s.id) * 0.2) * (i % 2 ? 1 : -1), r = R + 3 + hash(i * 5 + s.id) * 10; ctx.rect(X + Math.cos(a) * r, Y + Math.sin(a) * r * 0.8, 1.8, 1.8); }
-    ctx.fill();
-    const nl = Math.min(9, Math.floor(s.live / 5)); ctx.fillStyle = '#f4efe2'; ctx.beginPath();
-    for (let i = 0; i < nl; i++) { const a = hash(s.id * 11 + i) * 6.283 + t * 0.05, r = R + 10 + hash(i * 9 + s.id) * 10; ctx.rect(X + Math.cos(a) * r, Y + Math.sin(a) * r, 2.4, 1.8); }
-    ctx.fill();
+    for (let i = 0; i < np; i++) { const a = hash(s.id * 3 + i) * 6.283 + t * (0.12 + hash(i + s.id) * 0.2) * (i % 2 ? 1 : -1), r = R + 3 + hash(i * 5 + s.id) * 10; ppl.rect(X + Math.cos(a) * r, Y + Math.sin(a) * r * 0.8, 1.8, 1.8); }
+    const nl = Math.min(9, Math.floor(s.live / 5));
+    for (let i = 0; i < nl; i++) { const a = hash(s.id * 11 + i) * 6.283 + t * 0.05, r = R + 10 + hash(i * 9 + s.id) * 10; liv.rect(X + Math.cos(a) * r, Y + Math.sin(a) * r, 2.4, 1.8); }
   }
   if (cfg.fire && (s.burnUntil || 0) > Sim.S.clock) { const fl = 0.5 + 0.5 * Math.sin(t * 9 + s.id); for (let k = 0; k < 4; k++) { const fx2 = X + (hash(s.id + k) - 0.5) * R * 1.4, fy2 = Y + (hash(s.id * 3 + k) - 0.5) * R; ctx.fillStyle = 'rgba(255,' + Math.round(120 + 80 * fl) + ',40,.9)'; ctx.beginPath(); ctx.moveTo(fx2 - 2, fy2); ctx.quadraticCurveTo(fx2, fy2 - 6 - fl * 3, fx2 + 2, fy2); ctx.fill(); ctx.fillStyle = 'rgba(60,55,50,' + (0.25 + 0.15 * fl) + ')'; ctx.beginPath(); ctx.arc(fx2 + Math.sin(t + k) * 2, fy2 - 9 - ((t * 6 + k * 4) % 10), 2.5 + ((t * 3 + k) % 3), 0, 7); ctx.fill(); } }
   if (s.blkUntil > Sim.S.clock) { const p = 0.5 + 0.5 * Math.sin(t * 3); ctx.strokeStyle = 'rgba(224,85,58,' + (0.45 + 0.4 * p) + ')'; ctx.lineWidth = 1.4; ctx.setLineDash([2, 3]); ctx.beginPath(); ctx.arc(X, Y, R + 5, 0, 7); ctx.stroke(); ctx.setLineDash([]); }
-  const label = (s.capital || (st.sel && st.sel.type === 'set' && st.sel.id === s.id) || (cfg.labels === 1 && view.s > view.fit * 1.9 * ZS && (s.castle || s.pop > 90)) || (cfg.labels === 2 && view.s > view.fit * 1.4 * ZS));
-  if (label) { ctx.font = '600 10px "Noto Sans KR",sans-serif'; ctx.textAlign = 'center'; ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(10,14,14,.75)'; const txt = Sim.setName(s); const ly = Y + R + 13 + (tier >= 2 ? 7 : 0) + (tier >= 3 ? 6 : 0); ctx.fillStyle = '#f2f4f1'; tlabel(txt, X, ly); }
+}
+// --- 군대 대열 그림 캐시 ---
+const FORM = new Map(), FORM_R = 30;
+function formationPts(n, cols, hN, lN, arcN, hx, hy, fight, phq) {
+  const px = -hy, py = hx, pts = [];
+  for (let i = 0; i < n; i++) {
+    const row = Math.floor(i / cols), c = (i % cols) - (cols - 1) / 2; let ox, oy;
+    if (fight) { const th = Math.sin(phq * 2.2 + i * 2.3) * 1.2; const fw = 2 - row * 3.6 + th; ox = hx * fw + px * c * 3.6; oy = hy * fw + py * c * 3.6; }
+    else { ox = -hx * (5.5 + row * 4.2) + px * c * 4; oy = -hy * (5.5 + row * 4.2) + py * c * 4; }
+    pts.push([ox, oy, i < hN ? 2 : (i < hN + lN ? 3 : (i >= n - arcN ? 1 : 0)), i]);
+  }
+  pts.sort((p, q) => p[1] - q[1]);
+  return pts;
+}
+function formationSprite(n, cols, hN, lN, arcN, hq, hx, hy, fight, moving, col, face, detail, pb) {
+  const sc = sprScale(), anim = moving || fight, key = sc + '|' + n + '|' + cols + '|' + hN + '|' + lN + '|' + arcN + '|' + hq + '|' + (fight ? 1 : 0) + (moving ? 1 : 0) + (detail ? 1 : 0) + '|' + col + '|' + (anim ? pb : 0);
+  let e = FORM.get(key);
+  if (e) { FORM.delete(key); FORM.set(key, e); return e; }
+  const phq = (anim ? pb : 0) / 8 * 6.2832, px = Math.ceil(FORM_R * 2 * sc);
+  const c = document.createElement('canvas'); c.width = c.height = px;
+  const g = c.getContext('2d'); g.scale(sc, sc); const saved = ctx; ctx = g;
+  try {
+    for (const [sx, sy, kd, i] of formationPts(n, cols, hN, lN, arcN, hx, hy, fight, phq)) {
+      const bob = moving ? Math.sin(phq + i * 1.7) : (fight ? Math.sin(phq * 2 + i) * 0.6 : 0);
+      if (detail) drawSoldierCached(FORM_R + sx, FORM_R + sy, kd, col, face, bob); else drawSoldier(FORM_R + sx, FORM_R + sy, kd, col, face, false, bob);
+    }
+  } finally { ctx = saved; }
+  e = { c }; FORM.set(key, e); if (FORM.size > 700) FORM.delete(FORM.keys().next().value);
+  return e;
 }
 function drawArmy(a, S) {
   const f = S.facs.get(a.fid); const col = f ? f.color : '#999'; const t = S.sets.get(a.tid);
@@ -497,19 +528,18 @@ function drawArmy(a, S) {
   if (a.hidden) ctx.globalAlpha = 0.38;
   const n = clamp(Math.round(a.size / 3), 3, 30), cols = fight ? Math.min(9, Math.ceil(Math.sqrt(n * 2.2))) : Math.min(6, Math.ceil(Math.sqrt(n * 0.8)));
   const hN = Math.round(n * (a.hcav != null ? a.hcav : a.cav * 0.4)), lN = Math.round(n * (a.lcav != null ? a.lcav : a.cav * 0.6)), arcN = Math.round(n * a.arc);
-  const detail = !!cfg.detail && view.s > view.fit * 1.25 * ZS, face = hx >= 0 ? 1 : -1, moving = a.state === 'march' || a.state === 'return', ph = performance.now() / 150;
-  const pts = [];
-  for (let i = 0; i < n; i++) {
-    const row = Math.floor(i / cols), c = (i % cols) - (cols - 1) / 2;
-    let ox, oy;
-    if (fight) { const th = Math.sin(ph * 2.2 + i * 2.3) * 1.2; const fw = 2 - row * 3.6 + th; ox = hx * fw + px * c * 3.6; oy = hy * fw + py * c * 3.6; }
-    else { ox = -hx * (5.5 + row * 4.2) + px * c * 4; oy = -hy * (5.5 + row * 4.2) + py * c * 4; }
-    pts.push([X + ox, Y + oy, i < hN ? 2 : (i < hN + lN ? 3 : (i >= n - arcN ? 1 : 0)), i]);
+  const detail = !!cfg.detail && view.s > view.fit * 1.25 * ZS, moving = a.state === 'march' || a.state === 'return';
+  // 대열 그림: 방향은 16갈래, 걸음은 한 바퀴를 8단계로 나눠 군대 하나를 한 장으로 그려 두고 붙인다
+  // (병사마다 따로 붙이면 군대가 많을 때 그리기 명령이 수천 번이 되어 렉의 큰 원인이었다)
+  const hq = Math.round(Math.atan2(hy, hx) / (Math.PI / 8)) & 15, qa = hq * Math.PI / 8; hx = Math.cos(qa); hy = Math.sin(qa);
+  const face = hx >= -1e-9 ? 1 : -1, ph = performance.now() / 150, pb = Math.floor((ph % 6.2832) / 6.2832 * 8) & 7;
+  if (view.s * view.dpr < 0.45) {
+    // 멀리서 보면 병사 하나가 1~2픽셀이라 생김새가 보이지 않는다: 군대 하나를 한 번에 칠한다
+    ctx.fillStyle = col; ctx.beginPath(); for (const [sx, sy] of formationPts(n, cols, hN, lN, arcN, hx, hy, fight, 0)) ctx.rect(X + sx - 1.4, Y + sy - 1.8, 2.8, 3.6); ctx.fill();
+  } else {
+    const fs = formationSprite(n, cols, hN, lN, arcN, hq, hx, hy, fight, moving, col, face, detail, pb);
+    ctx.drawImage(fs.c, X - FORM_R, Y - FORM_R, FORM_R * 2, FORM_R * 2);
   }
-  pts.sort((p, q) => p[1] - q[1]);
-  // 멀리서 보면 병사 하나가 1~2픽셀이라 생김새가 보이지 않는다: 그때는 군대 하나를 한 번에 칠한다 (지도 전체를 볼 때 렉의 큰 원인이었다)
-  if (view.s * view.dpr < 0.45) { ctx.fillStyle = col; ctx.beginPath(); for (const [sx, sy] of pts) ctx.rect(sx - 1.4, sy - 1.8, 2.8, 3.6); ctx.fill(); }
-  else for (const [sx, sy, kd, i] of pts) { const bob = moving ? Math.sin(ph + i * 1.7) : (fight ? Math.sin(ph * 2 + i) * 0.6 : 0); if (detail) drawSoldierCached(sx, sy, kd, col, face, bob); else drawSoldier(sx, sy, kd, col, face, false, bob); }
   if (a.state === 'melee' && detail) { ctx.fillStyle = 'rgba(120,20,10,.5)'; for (let k = 0; k < 4; k++) { const hh = hash(a.id * 31 + k + Math.floor(ph / 6)); ctx.fillRect(X + hx * 4 + (hh - 0.5) * 14, Y + hy * 4 + (hash(k + a.id) - 0.5) * 10, 2, 1.2); } }
   const pulse = 0.5 + 0.5 * Math.sin(performance.now() / 180);
   if (a.state === 'siege' || a.state === 'breach') { ctx.beginPath(); ctx.arc(X, Y, 9 + pulse * 3, 0, 7); ctx.strokeStyle = 'rgba(255,110,80,' + (0.5 + 0.4 * pulse) + ')'; ctx.lineWidth = 2; ctx.stroke(); }
@@ -533,7 +563,7 @@ function drawArmy(a, S) {
   if (zoomed) { const mw = 18; ctx.fillStyle = 'rgba(0,0,0,.55)'; ctx.fillRect(X - mw / 2, Y + 7, mw, 2.6); ctx.fillStyle = a.morale < 30 ? '#e0553a' : (a.morale < 60 ? '#e8b64a' : '#6fcf6a'); ctx.fillRect(X - mw / 2, Y + 7, mw * clamp(a.morale / 100, 0, 1), 2.6); }
   ctx.font = '700 9px "Noto Sans KR",sans-serif'; ctx.textAlign = 'center'; ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(10,14,14,.85)'; ctx.fillStyle = '#fff';
   const lab = a.hidden ? '매복 · ' + a.cmd.name : zoomed ? a.cmd.title + ' ' + a.cmd.name + ' · ' + Math.round(a.size)  : String(Math.round(a.size));
-  tlabel(lab, X, Y + 19);
+  dlabel(lab, X, Y + 19);
   if ((a.cmd.rank || 0) >= 3 || a.cmd.king) { ctx.fillStyle = a.cmd.king ? '#f0c23a' : (a.cmd.rank >= 4 ? '#e8b64a' : '#c9ced3'); ctx.beginPath(); for (let k = 0; k < 10; k++) { const an = -1.5708 + k * 0.6283, rr = k % 2 ? 1.4 : 3.2; ctx.lineTo(X + 10 + Math.cos(an) * rr, Y - 10 + Math.sin(an) * rr); } ctx.closePath(); ctx.fill(); }
   ctx.globalAlpha = 1;
 }
@@ -542,7 +572,7 @@ function drawFx(e) {
   if (e.t === 'arrow') { if (e.age < 0) return; const q = e.age / e.life; const x = e.x0 + (e.x1 - e.x0) * q, y = e.y0 + (e.y1 - e.y0) * q - Math.sin(q * Math.PI) * Math.min(1.8, Math.hypot(e.x1 - e.x0, e.y1 - e.y0) * 0.25); const dx = e.x1 - e.x0, dy = e.y1 - e.y0, l = Math.hypot(dx, dy) || 1; ctx.strokeStyle = 'rgba(250,236,200,.95)'; ctx.lineWidth = 1.3; ctx.beginPath(); ctx.moveTo(x * K, y * K); ctx.lineTo((x - dx / l * 0.9) * K, (y - dy / l * 0.9) * K); ctx.stroke(); }
   else if (e.t === 'spark') { if (e.age < 0) return; const X = e.x * K, Y = e.y * K, r = 1.5 + p * 4; ctx.strokeStyle = 'rgba(255,' + Math.round(230 - p * 120) + ',120,' + (1 - p) + ')'; ctx.lineWidth = 1; ctx.beginPath(); for (let k = 0; k < 4; k++) { const a = k * 1.571 + e.x; ctx.moveTo(X + Math.cos(a) * r * 0.3, Y + Math.sin(a) * r * 0.3); ctx.lineTo(X + Math.cos(a) * r, Y + Math.sin(a) * r); } ctx.stroke(); }
   else if (e.t === 'dust') { ctx.fillStyle = 'rgba(170,140,100,' + 0.3 * (1 - p) + ')'; ctx.beginPath(); ctx.arc(e.x * K, e.y * K - p * 4, (e.r + p * 1.4) * K, 0, 7); ctx.fill(); }
-  else if (e.t === 'dmg') { const a = 1 - Math.max(0, p - 0.5) * 2; ctx.font = (e.big ? '800 13px' : '700 9px') + ' "Noto Sans KR",sans-serif'; ctx.textAlign = 'center'; ctx.lineWidth = 2.5; ctx.strokeStyle = 'rgba(20,8,4,' + a + ')'; ctx.fillStyle = 'rgba(255,' + (e.big ? 210 : 120) + ',90,' + a + ')'; const tx = '-' + e.v; tlabel(tx, e.x * K, e.y * K - p * 12); }
+  else if (e.t === 'dmg') { const a = 1 - Math.max(0, p - 0.5) * 2; ctx.font = (e.big ? '800 13px' : '700 9px') + ' "Noto Sans KR",sans-serif'; ctx.textAlign = 'center'; ctx.lineWidth = 2.5; ctx.strokeStyle = 'rgba(20,8,4,' + a + ')'; ctx.fillStyle = 'rgba(255,' + (e.big ? 210 : 120) + ',90,' + a + ')'; const tx = '-' + e.v; dlabel(tx, e.x * K, e.y * K - p * 12); }
   else if (e.t === 'shock') { ctx.beginPath(); ctx.arc(e.x * K, e.y * K, 4 + p * 34, 0, 7); ctx.strokeStyle = 'rgba(255,250,235,' + 0.8 * (1 - p) + ')'; ctx.lineWidth = 3 * (1 - p) + 0.5; ctx.stroke(); }
   else if (e.t === 'splash') { if (e.age < 0) return; const X = e.x * K, Y = e.y * K, rr = (e.big ? 10 : 4) + p * (e.big ? 26 : 12); ctx.strokeStyle = 'rgba(225,240,250,' + 0.8 * (1 - p) + ')'; ctx.lineWidth = 1.4; ctx.beginPath(); ctx.ellipse(X, Y, rr, rr * 0.55, 0, 0, 7); ctx.stroke(); ctx.fillStyle = 'rgba(235,245,255,' + (1 - p) + ')'; for (let k = 0; k < (e.big ? 10 : 5); k++) { const an = k * 1.3 + e.x, h = Math.sin(p * Math.PI) * (e.big ? 12 : 7); ctx.fillRect(X + Math.cos(an) * rr * 0.5, Y - h * (0.5 + (k % 3) * 0.25), 1.4, 1.4); } }
   else if (e.t === 'cannon') { if (e.age < 0) return; const X0 = e.x * K, Y0 = e.y * K, X1 = e.x1 * K, Y1 = e.y1 * K, q = Math.min(1, p * 1.6); ctx.fillStyle = 'rgba(220,220,215,' + 0.5 * (1 - p) + ')'; ctx.beginPath(); ctx.arc(X0, Y0, 3 + p * 6, 0, 7); ctx.fill(); if (q < 1) { ctx.fillStyle = '#ffcf5a'; ctx.beginPath(); ctx.arc(X0 + (X1 - X0) * q, Y0 + (Y1 - Y0) * q - Math.sin(q * Math.PI) * 6, 1.6, 0, 7); ctx.fill(); } else { ctx.fillStyle = 'rgba(255,140,50,' + (1 - p) + ')'; ctx.beginPath(); ctx.arc(X1, Y1, 4, 0, 7); ctx.fill(); } }
@@ -793,9 +823,69 @@ function drawOps(S, vis, t) {
     const pulse = 0.5 + 0.5 * Math.sin(t * 3.2 + op.id); ctx.globalAlpha = 0.95;
     if (op.kind === 'colony') { ctx.strokeStyle = f.color; ctx.lineWidth = lw * 1.3; ctx.setLineDash([3, 3]); ctx.beginPath(); ctx.arc(TX, TY, 12 + pulse * 3, 0, 7); ctx.stroke(); ctx.setLineDash([]); ctx.strokeStyle = '#2a1f14'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(TX, TY + 5); ctx.lineTo(TX, TY - 9); ctx.stroke(); ctx.fillStyle = f.color; ctx.fillRect(TX, TY - 9, 7, 4.5); }
     else { ctx.strokeStyle = f.color; ctx.lineWidth = lw * 1.4; ctx.beginPath(); ctx.arc(TX, TY, 17 + pulse * 3, 0, 7); ctx.stroke(); ctx.beginPath(); for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { ctx.moveTo(TX + dx * 13, TY + dy * 13); ctx.lineTo(TX + dx * 24, TY + dy * 24); } ctx.stroke(); }
-    if (view.s > view.fit * 1.0 * ZS || sel) { const lab = op.name + (op.kind === 'colony' ? '' : ' · ' + Math.round(op.pNow * 100) + '%'); ctx.font = '700 ' + Math.round(Math.max(9.5, 10 * sc)) + 'px "Noto Sans KR",sans-serif'; ctx.textAlign = 'center'; ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(10,14,14,.85)'; ctx.fillStyle = '#ffe9b0'; tlabel(lab, TX, TY - 26); }
+    if (view.s > view.fit * 1.0 * ZS || sel) { const lab = op.name + (op.kind === 'colony' ? '' : ' · ' + Math.round(op.pNow * 100) + '%'); ctx.font = '700 ' + Math.round(Math.max(9.5, 10 * sc)) + 'px "Noto Sans KR",sans-serif'; ctx.textAlign = 'center'; ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(10,14,14,.85)'; ctx.fillStyle = '#ffe9b0'; dlabel(lab, TX, TY - 26); }
   }
   ctx.restore();
+}
+// --- 정적 층 ---
+let stCv = null, stKeyV = '', stKeyC = '', stT = 0, staticRoads = [];
+function drawStaticLayer(S, vis, sea, sel, now) {
+  if (!stCv) { stCv = document.createElement('canvas'); stCv.className = 'mapbg'; stCv.setAttribute('aria-hidden', 'true'); vp.insertBefore(stCv, cv); }
+  if (stCv.width !== cv.width || stCv.height !== cv.height) { stCv.width = cv.width; stCv.height = cv.height; stKeyV = ''; }
+  // 고을의 주인·성벽·공사 같은 바뀜은 철(S.ver) 사이에도 일어나므로 고을 목록을 짧게 훑어 서명을 만든다
+  let sig = S.sets.size; for (const s of S.sets.values()) sig = (sig * 31 + s.id * 7 + s.fid * 13 + s.wall * 3 + (s.build ? 1 : 0) + (s.castle ? 5 : 0)) | 0;
+  const kv = view.s + '|' + view.x + '|' + view.y + '|' + view.dpr + '|' + cfg.labels + '|' + cfg.detail + '|' + sprScale();
+  const kc = S.ver + '|' + (S.wallVer || 0) + '|' + sig + '|' + (sel ? sel.type + sel.id : '') + '|' + S.hanLord + '|' + (S.steles || []).length + '|' + S.weather.drought + '|' + S.facs.size;
+  // 지도를 움직였으면 바로, 내용만 바뀌었으면 0.15초에 한 번까지만, 아무 일 없어도 1.5초마다 (성벽 수리·천천히 바뀌는 것들)
+  const running = st.speed > 0;
+  const gap = st.speed >= 8 ? 400 : 150; // 빠른 배속에서는 철이 1초에 수십 번 바뀌므로 덜 자주 다시 그린다
+  if (kv === stKeyV && (kc === stKeyC || now - stT < gap) && !(running && now - stT > 1500)) return;
+  stKeyV = kv; stKeyC = kc; stT = now;
+  const g = stCv.getContext('2d'); g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, stCv.width, stCv.height);
+  g.setTransform(view.dpr * view.s, 0, 0, view.dpr * view.s, view.dpr * view.x, view.dpr * view.y);
+  g.imageSmoothingEnabled = !!cfg.smooth; g.imageSmoothingQuality = cfg.smooth ? 'high' : 'low';
+  const saved = ctx; ctx = g;
+  try {
+    for (const z of S.zones) drawZone(z);
+    const fcol = SEASON_FARM[sea]; ctx.globalAlpha = 0.9;
+    const dry = S.weather.drought > 0.5;
+  // 논밭: 칸마다 따로 칠하지 않고 한 경로에 모아 한 번에 칠한다 (그리기 명령 수천 번 → 1번)
+  ctx.fillStyle = dry ? '#b49a5a' : fcol; ctx.beginPath();
+  for (const s of S.sets.values()) { if (!vis(s.x, s.y, 10)) continue; const n = Math.min(26, s.farm.length); for (let k = 0; k < n; k++) { const i = s.farm[k]; ctx.rect((i % W) * K + 1, ((i / W) | 0) * K + 1, K - 2, K - 2); } }
+  ctx.fill();
+  ctx.globalAlpha = 1;
+  const roadOk = [], roadCut = [];
+  for (const r of S.roads || []) {
+    if (r.dead) continue; const A = S.sets.get(r.a), B = S.sets.get(r.b); if (!A || !B) continue; if (!vis(A.x, A.y, 2) && !vis(B.x, B.y, 2) && !vis((A.x + B.x) / 2, (A.y + B.y) / 2, 20)) continue;
+    (r.cut ? roadCut : roadOk).push([r, A, B]);
+  }
+  if (roadOk.length) { ctx.beginPath(); for (const [, A, B] of roadOk) { ctx.moveTo(A.x * K, A.y * K); ctx.lineTo(B.x * K, B.y * K); } ctx.setLineDash([7, 4]); ctx.lineWidth = 1.6; ctx.strokeStyle = 'rgba(236,222,176,.72)'; ctx.stroke(); }
+  if (roadCut.length) {
+    ctx.beginPath(); for (const [, A, B] of roadCut) { ctx.moveTo(A.x * K, A.y * K); ctx.lineTo(B.x * K, B.y * K); } ctx.setLineDash([3, 4]); ctx.lineWidth = 2; ctx.strokeStyle = 'rgba(224,85,58,.95)'; ctx.stroke(); ctx.setLineDash([]);
+    ctx.beginPath(); for (const [, A, B] of roadCut) { const mx = (A.x + B.x) / 2 * K, my = (A.y + B.y) / 2 * K; ctx.moveTo(mx - 4, my - 4); ctx.lineTo(mx + 4, my + 4); ctx.moveTo(mx + 4, my - 4); ctx.lineTo(mx - 4, my + 4); } ctx.strokeStyle = '#e0553a'; ctx.lineWidth = 2.4; ctx.stroke();
+  }
+  ctx.setLineDash([]);
+    ctx.setLineDash([]); staticRoads = roadOk;
+  { const hp = Sim.ll(127.35, 37.42); ctx.font = '700 12px "Gowun Batang",serif'; ctx.textAlign = 'center'; ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(40,30,5,.7)'; ctx.fillStyle = '#ffe59a'; const lf = S.facs.get(S.hanLord); const lab = '한강 유역 · 늘 풍년' + (lf ? ' · ' + lf.base : ''); tlabel(lab, hp[0] * K, hp[1] * K); }
+  if (cfg.labels > 0 && view.s > view.fit * 1.5 * ZS) {
+    ctx.textAlign = 'center'; ctx.lineWidth = 3;
+    for (const [nm, gx, gy, kd] of GEO) { if (!vis(gx, gy, 2)) continue; ctx.font = (kd === 'p' ? '700 15px' : kd === 'm' ? '700 10px' : 'italic 600 9.5px') + ' "Gowun Batang",serif'; ctx.strokeStyle = kd === 'm' || kd === 'p' ? 'rgba(40,28,15,.7)' : 'rgba(8,28,48,.7)'; ctx.fillStyle = kd === 'p' ? 'rgba(255,240,205,.75)' : kd === 'm' ? '#f1e3c4' : '#bfe3ff'; const lab = (kd === 'm' ? '▲ ' : '') + nm; tlabel(lab, gx * K, gy * K); }
+  }
+  drawWalls(S, vis);
+    for (const s of S.sets.values()) { if (!vis(s.x, s.y, 5)) continue; drawSettlementBase(s, S.facs.get(s.fid)); }
+  window._selStele = st.sel && st.sel.type === 'stele' ? st.sel.id : null;
+  for (const sl of (S.steles || [])) if (vis(sl.x, sl.y, 3)) drawStele(sl);
+  { const far = view.s < view.fit * 1.6 * ZS; const sc = 1 / view.s;
+    for (const f of S.facs.values()) { if (f.bandit || f.rank < 2) continue; const c = S.sets.get(f.capital); if (!c || !vis(c.x, c.y, 8)) continue;
+      const X = c.x * K, Y = c.y * K - (far ? 0 : 30); const r = Math.max(far ? 11 : 7, (far ? 13 : 8) * sc);
+      // 빛무리: 그림자 번짐(shadowBlur)은 매우 무거워서 반투명 원 두 겹으로 대신한다
+      ctx.save(); ctx.fillStyle = 'rgba(255,220,120,.16)'; ctx.beginPath(); ctx.arc(X, Y, r * 1.9, 0, 7); ctx.fill(); ctx.fillStyle = 'rgba(255,220,120,.22)'; ctx.beginPath(); ctx.arc(X, Y, r * 1.35, 0, 7); ctx.fill();
+      ctx.beginPath(); for (let k = 0; k < 10; k++) { const an = -1.5708 + k * 0.6283, rr = k % 2 ? r * 0.45 : r; ctx.lineTo(X + Math.cos(an) * rr, Y + Math.sin(an) * rr); } ctx.closePath();
+      ctx.fillStyle = f.rank === 3 ? '#f2c23a' : '#d9dee4'; ctx.fill(); ctx.lineWidth = Math.max(1.5, 2.2 * sc); ctx.strokeStyle = f.color; ctx.stroke(); ctx.restore();
+      if (far) { ctx.font = '700 ' + Math.round(Math.max(10, 12 * sc)) + 'px "Gowun Batang",serif'; ctx.textAlign = 'center'; ctx.lineWidth = Math.max(3, 3.5 * sc); ctx.strokeStyle = 'rgba(10,14,14,.85)'; ctx.fillStyle = '#fff3d0'; const lab = Sim.facName(f); tlabel(lab, X, Y + r + Math.max(11, 14 * sc)); }
+    }
+  }
+  } finally { ctx = saved; }
 }
 function frame(now) {
   const S = Sim.S; if (!S) return;
@@ -809,7 +899,8 @@ function frame(now) {
     // (예전엔 매 프레임 화면 크기 배경 그림을 앞 캔버스에 복사했는데, 그 복사가 프레임의 5분의 1쯤을 차지했다)
     if (!bgCv) { bgCv = document.createElement('canvas'); bgCv.className = 'mapbg'; bgCv.setAttribute('aria-hidden', 'true'); vp.insertBefore(bgCv, cv); }
     if (bgCv.width !== cv.width || bgCv.height !== cv.height) { bgCv.width = cv.width; bgCv.height = cv.height; bgKey = ''; }
-    const key = view.s + '|' + view.x + '|' + view.y + '|' + view.dpr + '|' + terrVerDrawn + '|' + cfg.terr + '|' + cfg.smooth + '|' + src.width + '|' + terrGen;
+    const W8 = S.weather, tintK = cfg.tint ? (W8.drought > 0.3 ? 'd' + W8.drought : W8.mult > 1.3 ? 'g' : W8.mult < 0.6 ? 'p' : '') + '|' + S.season : '';
+    const key = view.s + '|' + view.x + '|' + view.y + '|' + view.dpr + '|' + terrVerDrawn + '|' + cfg.terr + '|' + cfg.smooth + '|' + src.width + '|' + terrGen + '|' + tintK;
     if (key !== bgKey) {
       const b = bgCv.getContext('2d'); b.setTransform(1, 0, 0, 1, 0, 0); b.fillStyle = '#123650'; b.fillRect(0, 0, bgCv.width, bgCv.height);
       b.setTransform(view.dpr * view.s, 0, 0, view.dpr * view.s, view.dpr * view.x, view.dpr * view.y);
@@ -818,68 +909,37 @@ function frame(now) {
       b.imageSmoothingEnabled = !!cfg.smooth; b.imageSmoothingQuality = cfg.smooth && up < 1 ? 'high' : 'low';
       b.drawImage(src, 0, 0, CW, CH);
       if (cfg.terr) { b.imageSmoothingQuality = 'low'; b.drawImage(terrCv, 0, 0, CW, CH); }
+      // 계절·날씨 빛깔은 지형에만 입힌다 (배경과 함께 그려 둔다)
+      if (cfg.tint) { const tint = (c) => { b.fillStyle = c; b.fillRect(-6000, -6000, 14000, 14000); };
+        if (W8.drought > 0.3) tint('rgba(190,120,40,' + 0.2 * W8.drought + ')'); else if (W8.mult > 1.3) tint('rgba(120,220,120,0.07)'); else if (W8.mult < 0.6) tint('rgba(70,80,100,0.14)');
+        if (S.season === 3) tint('rgba(235,242,250,0.14)'); else if (S.season === 2) tint('rgba(210,140,40,0.06)'); }
       bgKey = key;
     }
     ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, cv.width, cv.height);
     ctx.setTransform(view.dpr * view.s, 0, 0, view.dpr * view.s, view.dpr * view.x, view.dpr * view.y);
     ctx.imageSmoothingEnabled = !!cfg.smooth; ctx.imageSmoothingQuality = cfg.smooth ? 'high' : 'low'; }
   const sea = S.season;
-  if (!cfg.tint) {} else if (S.weather.drought > 0.3) { ctx.fillStyle = 'rgba(190,120,40,' + 0.2 * S.weather.drought + ')'; ctx.fillRect(-6000, -6000, 14000, 14000); }
-  else if (S.weather.mult > 1.3) { ctx.fillStyle = 'rgba(120,220,120,0.07)'; ctx.fillRect(-6000, -6000, 14000, 14000); }
-  else if (S.weather.mult < 0.6) { ctx.fillStyle = 'rgba(70,80,100,0.14)'; ctx.fillRect(-6000, -6000, 14000, 14000); }
-  if (!cfg.tint) {} else if (sea === 3) { ctx.fillStyle = 'rgba(235,242,250,0.14)'; ctx.fillRect(-6000, -6000, 14000, 14000); } else if (sea === 2) { ctx.fillStyle = 'rgba(210,140,40,0.06)'; ctx.fillRect(-6000, -6000, 14000, 14000); }
-  for (const z of S.zones) drawZone(z);
   const vx0 = -view.x / view.s / K, vy0 = -view.y / view.s / K, vx1 = (view.cw - view.x) / view.s / K, vy1 = (view.ch - view.y) / view.s / K;
   const vis = (x, y, m) => x > vx0 - m && x < vx1 + m && y > vy0 - m && y < vy1 + m;
-  const fcol = SEASON_FARM[sea]; ctx.globalAlpha = 0.9;
-  const dry = S.weather.drought > 0.5;
-  // 논밭: 칸마다 따로 칠하지 않고 한 경로에 모아 한 번에 칠한다 (그리기 명령 수천 번 → 1번)
-  ctx.fillStyle = dry ? '#b49a5a' : fcol; ctx.beginPath();
-  for (const s of S.sets.values()) { if (!vis(s.x, s.y, 10)) continue; const n = Math.min(26, s.farm.length); for (let k = 0; k < n; k++) { const i = s.farm[k]; ctx.rect((i % W) * K + 1, ((i / W) | 0) * K + 1, K - 2, K - 2); } }
-  ctx.fill();
-  ctx.globalAlpha = 1;
-  // 길: 같은 모양끼리 한 경로로 묶어 긋고, 오가는 수레는 나라 색깔별로 모아 칠한다
-  const roadOk = [], roadCut = [];
-  for (const r of S.roads || []) {
-    if (r.dead) continue; const A = S.sets.get(r.a), B = S.sets.get(r.b); if (!A || !B) continue; if (!vis(A.x, A.y, 2) && !vis(B.x, B.y, 2) && !vis((A.x + B.x) / 2, (A.y + B.y) / 2, 20)) continue;
-    (r.cut ? roadCut : roadOk).push([r, A, B]);
-  }
-  if (roadOk.length) { ctx.beginPath(); for (const [, A, B] of roadOk) { ctx.moveTo(A.x * K, A.y * K); ctx.lineTo(B.x * K, B.y * K); } ctx.setLineDash([7, 4]); ctx.lineWidth = 1.6; ctx.strokeStyle = 'rgba(236,222,176,.72)'; ctx.stroke(); }
-  if (roadCut.length) {
-    ctx.beginPath(); for (const [, A, B] of roadCut) { ctx.moveTo(A.x * K, A.y * K); ctx.lineTo(B.x * K, B.y * K); } ctx.setLineDash([3, 4]); ctx.lineWidth = 2; ctx.strokeStyle = 'rgba(224,85,58,.95)'; ctx.stroke(); ctx.setLineDash([]);
-    ctx.beginPath(); for (const [, A, B] of roadCut) { const mx = (A.x + B.x) / 2 * K, my = (A.y + B.y) / 2 * K; ctx.moveTo(mx - 4, my - 4); ctx.lineTo(mx + 4, my + 4); ctx.moveTo(mx + 4, my - 4); ctx.lineTo(mx - 4, my + 4); } ctx.strokeStyle = '#e0553a'; ctx.lineWidth = 2.4; ctx.stroke();
-  }
-  ctx.setLineDash([]);
+  const sel = st.sel;
+  // 정적 층: 논밭·길·지명·성벽·고을·비석·도성 별처럼 잘 안 바뀌는 것은 지도 뒤쪽 캔버스에 그려 두고,
+  // 지도를 움직이거나 내용이 바뀔 때만 다시 그린다 (예전엔 매 프레임 고을 수백 곳을 새로 그렸다)
+  drawStaticLayer(S, vis, sea, sel, now);
+  const roadOk = staticRoads;
   if (roadOk.length) {
     const byCol = new Map(), outline = new Path2D();
     for (const [r, A, B] of roadOk) { const rf = S.facs.get(r.fid); const col = rf ? rf.color : '#fff'; const p = (t * 0.07 + r.ph) % 1; const wx = (A.x + (B.x - A.x) * p) * K - 2, wy = (A.y + (B.y - A.y) * p) * K - 1.5; let pth = byCol.get(col); if (!pth) byCol.set(col, pth = new Path2D()); pth.rect(wx, wy, 4, 3); outline.rect(wx, wy, 4, 3); }
     for (const [col, pth] of byCol) { ctx.fillStyle = col; ctx.fill(pth); }
     ctx.strokeStyle = '#15110d'; ctx.lineWidth = 0.8; ctx.stroke(outline);
   }
-  { const hp = Sim.ll(127.35, 37.42); ctx.font = '700 12px "Gowun Batang",serif'; ctx.textAlign = 'center'; ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(40,30,5,.7)'; ctx.fillStyle = '#ffe59a'; const lf = S.facs.get(S.hanLord); const lab = '한강 유역 · 늘 풍년' + (lf ? ' · ' + lf.base : ''); tlabel(lab, hp[0] * K, hp[1] * K); }
-  if (cfg.labels > 0 && view.s > view.fit * 1.5 * ZS) {
-    ctx.textAlign = 'center'; ctx.lineWidth = 3;
-    for (const [nm, gx, gy, kd] of GEO) { if (!vis(gx, gy, 2)) continue; ctx.font = (kd === 'p' ? '700 15px' : kd === 'm' ? '700 10px' : 'italic 600 9.5px') + ' "Gowun Batang",serif'; ctx.strokeStyle = kd === 'm' || kd === 'p' ? 'rgba(40,28,15,.7)' : 'rgba(8,28,48,.7)'; ctx.fillStyle = kd === 'p' ? 'rgba(255,240,205,.75)' : kd === 'm' ? '#f1e3c4' : '#bfe3ff'; const lab = (kd === 'm' ? '▲ ' : '') + nm; tlabel(lab, gx * K, gy * K); }
-  }
-  drawWalls(S, vis);
-  const sel = st.sel;
-  for (const s of S.sets.values()) {
-    if (!vis(s.x, s.y, 5)) continue;
-    const f = S.facs.get(s.fid); drawSettlement(s, f, t);
+  // 고을의 움직이는 것들(사람·가축·불길·봉쇄)과 선택 표시
+  { const ppl = new Path2D(), liv = new Path2D(), small = view.s * view.dpr * 1.8 < 0.9;
+    for (const s of S.sets.values()) {
+      if (!vis(s.x, s.y, 5)) continue;
+      drawSettlementLive(s, t, small ? null : ppl, small ? null : liv);
     if (sel && ((sel.type === 'set' && sel.id === s.id) || (sel.type === 'fac' && sel.id === s.fid))) { ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.setLineDash([4, 3]); ctx.beginPath(); ctx.arc(s.x * K, s.y * K, (s.outpost ? 7 : s.castle ? 9 : clamp(5 + Math.sqrt(s.pop) * 0.7, 6, 17)) + 6, 0, 7); ctx.stroke(); ctx.setLineDash([]); }
-  }
-  window._selStele = st.sel && st.sel.type === 'stele' ? st.sel.id : null;
-  for (const sl of (S.steles || [])) if (vis(sl.x, sl.y, 3)) drawStele(sl);
-  { const far = view.s < view.fit * 1.6 * ZS; const sc = 1 / view.s;
-    for (const f of S.facs.values()) { if (f.bandit || f.rank < 2) continue; const c = S.sets.get(f.capital); if (!c || !vis(c.x, c.y, 8)) continue;
-      const X = c.x * K, Y = c.y * K - (far ? 0 : 30); const r = Math.max(far ? 11 : 7, (far ? 13 : 8) * sc);
-      // 빛무리: 그림자 번짐(shadowBlur)은 매우 무거워서 반투명 원 두 겹으로 대신한다
-      ctx.save(); ctx.fillStyle = 'rgba(255,220,120,.16)'; ctx.beginPath(); ctx.arc(X, Y, r * 1.9, 0, 7); ctx.fill(); ctx.fillStyle = 'rgba(255,220,120,.22)'; ctx.beginPath(); ctx.arc(X, Y, r * 1.35, 0, 7); ctx.fill();
-      ctx.beginPath(); for (let k = 0; k < 10; k++) { const an = -1.5708 + k * 0.6283, rr = k % 2 ? r * 0.45 : r; ctx.lineTo(X + Math.cos(an) * rr, Y + Math.sin(an) * rr); } ctx.closePath();
-      ctx.fillStyle = f.rank === 3 ? '#f2c23a' : '#d9dee4'; ctx.fill(); ctx.lineWidth = Math.max(1.5, 2.2 * sc); ctx.strokeStyle = f.color; ctx.stroke(); ctx.restore();
-      if (far) { ctx.font = '700 ' + Math.round(Math.max(10, 12 * sc)) + 'px "Gowun Batang",serif'; ctx.textAlign = 'center'; ctx.lineWidth = Math.max(3, 3.5 * sc); ctx.strokeStyle = 'rgba(10,14,14,.85)'; ctx.fillStyle = '#fff3d0'; const lab = Sim.facName(f); tlabel(lab, X, Y + r + Math.max(11, 14 * sc)); }
     }
-  }
+    if (!small) { ctx.fillStyle = '#1c1712'; ctx.fill(ppl); ctx.fillStyle = '#f4efe2'; ctx.fill(liv); } }
   drawOps(S, vis, t);
   for (const w of (S.wrecks || [])) if (vis(w.x, w.y, 4)) drawWreck(w, t);
   for (const sh of S.ships) if (vis(sh.x, sh.y, 3)) drawShip(sh, t);
@@ -896,7 +956,7 @@ function frame(now) {
   if (st.tool === 'wall' && st.wallStart && st.hover) {
     const a = st.wallStart, b = st.hover; ctx.save(); ctx.lineCap = 'round'; ctx.setLineDash([6, 4]); ctx.strokeStyle = 'rgba(20,16,12,.8)'; ctx.lineWidth = 6; ctx.beginPath(); ctx.moveTo(a.x * K, a.y * K); ctx.lineTo(b.x * K, b.y * K); ctx.stroke();
     ctx.strokeStyle = 'rgba(245,236,210,.95)'; ctx.lineWidth = 3.5; ctx.stroke(); ctx.setLineDash([]);
-    const len = Math.round(Math.hypot(b.x - a.x, b.y - a.y)); ctx.font = '700 11px "Noto Sans KR",sans-serif'; ctx.textAlign = 'center'; ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(10,14,14,.85)'; ctx.fillStyle = '#fff'; const lab = '약 ' + (len * 12).toLocaleString('ko-KR') + '리'; tlabel(lab, b.x * K, b.y * K - 10); ctx.restore();
+    const len = Math.round(Math.hypot(b.x - a.x, b.y - a.y)); ctx.font = '700 11px "Noto Sans KR",sans-serif'; ctx.textAlign = 'center'; ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(10,14,14,.85)'; ctx.fillStyle = '#fff'; const lab = '약 ' + (len * 12).toLocaleString('ko-KR') + '리'; dlabel(lab, b.x * K, b.y * K - 10); ctx.restore();
   }
   if (st.hover && TOOLCOL[st.tool]) { const c = TOOLCOL[st.tool]; ctx.beginPath(); ctx.arc(st.hover.x * K, st.hover.y * K, (st.tool === 'summon' || st.tool === 'beast') ? 14 : st.radius * K, 0, 7); ctx.fillStyle = 'rgba(' + c + ',0.12)'; ctx.fill(); ctx.setLineDash([5, 4]); ctx.strokeStyle = 'rgba(' + c + ',0.95)'; ctx.lineWidth = 1.5; ctx.stroke(); ctx.setLineDash([]); }
 }
@@ -904,6 +964,7 @@ function frame(now) {
 // ---------- loop ----------
 let last = performance.now(), uiAcc = 0, simAcc = 0;
 const SIM_STEP = { 1: 1 / 30, 2: 1 / 30, 4: 0.1, 8: 0.1, 16: 0.18, 32: 0.25 };
+let seasonMs = 8, stepMs = 1; // 걸음 한 번에 드는 시간 (평소·철 바뀔 때, 이동 평균)
 const SIM_BUDGET_MS = 14; // 한 프레임에 시뮬레이션이 쓰는 시간 상한 (ms). 나머지는 그리기 몫
 let rafHz = 60, lastDraw = 0, fpsN = 0, fpsT = 0, hzS = [];
 function tick(now) {
@@ -922,7 +983,13 @@ function loop(now) {
   // 밀린 시간을 버린다 (그만큼 실제 배속이 조금 느려지는 대신 화면이 끊기지 않는다). 걸음 크기는 그대로라 같은 씨앗의 결과는 같다.
   if (st.speed > 0) { Sim.frameBudget(st.speed >= 16 ? 1 : 3); const stp = SIM_STEP[st.speed] || 0.1; simAcc += Math.min(dtReal * st.speed * 2, 2.5);
     const t0 = performance.now(), budget = SIM_BUDGET_MS; let n = 0;
-    while (simAcc >= stp - 1e-9 && n < 40) { Sim.update(stp); simAcc -= stp; n++; if (performance.now() - t0 > budget) break; }
+    while (simAcc >= stp - 1e-9 && n < 40) {
+      // 철이 바뀌는 걸음은 평소 걸음보다 훨씬 무겁다: 남은 예산으로 모자라면 다음 프레임으로 미룬다
+      const SS = Sim.S, season = SS.timer + stp >= Sim.SEASON_LEN, el = performance.now() - t0;
+      if (n > 0 && el + (season ? seasonMs : stepMs) > budget) break;
+      const u0 = performance.now(); Sim.update(stp); const du = performance.now() - u0;
+      if (season) seasonMs = seasonMs * 0.8 + du * 0.2; else stepMs = stepMs * 0.9 + du * 0.1;
+      simAcc -= stp; n++; if (performance.now() - t0 > budget) break; }
     if (simAcc > stp * 2) simAcc = stp * 2; }
   frame(now);
   drainSfx();
