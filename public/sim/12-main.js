@@ -67,6 +67,7 @@ const SEASON_PHASES = [
     S.tradeLast = S.tradeYear; S.tradeYear = 0; S.goodVolLast = S.goodVol; S.goodVol = {};
     for (const f of S.facs.values()) { if (f.exp) for (const k in f.exp) f.exp[k] *= 0.5; if (f.partners) for (const k in f.partners) { f.partners[k] *= 0.5; if (!S.facs.has(+k) || f.partners[k] < 1) delete f.partners[k]; } }
   }
+  if (S.season === 0 && S.year % 2 === 0) takeSnap();
   if (S.season === 0) { let tp = 0, gdp = 0; for (const s of S.sets.values()) { tp += s.pop; gdp += s.gdp; } S.hist.push({ y: S.year, pop: tp + S.humans.length, f: S.facs.size, gdp }); if (S.hist.length > 160) S.hist.shift(); }
   S.ver++;
   }
@@ -89,6 +90,22 @@ function update(dt) {
 }
 function totals() { let p = 0, c = 0, ou = 0; for (const s of S.sets.values()) { p += s.pop; if (s.outpost) ou++; else if (s.castle) c++; } const ranks = [0, 0, 0, 0]; for (const f of S.facs.values()) if (!f.bandit) ranks[f.rank]++; let gdp = 0; for (const s of S.sets.values()) gdp += s.gdp; return { ships: S.ships.length, beasts: S.beasts.length, gdp, caravans: S.caravans.length, walls: S.walls.size, pop: p, wander: S.humans.length, sets: S.sets.size, castles: c, outposts: ou, facs: S.facs.size - 1, ranks, armies: S.armies.length }; }
 
+// ---------- 영토 변화 기록 (다시보기용) ----------
+// 2년마다 영토 지도를 6칸씩 묶어 줄여서 남긴다 (한 장 약 14KB). 너무 많아지면 오래된 쪽을 한 장 건너 하나씩 덜어 낸다.
+const SNAP_F = 6, SNAP_MAX = 240;
+function takeSnap() {
+  const w = Math.ceil(W / SNAP_F), h = Math.ceil(H / SNAP_F), d = new Uint8Array(w * h), idx = new Map(), pal = [null], names = [];
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const cx = Math.min(W - 1, x * SNAP_F + (SNAP_F >> 1)), cy = Math.min(H - 1, y * SNAP_F + (SNAP_F >> 1)), fid = S.owner[cy * W + cx];
+    if (fid < 0) continue; let k = idx.get(fid);
+    if (k === undefined) { const f = S.facs.get(fid); if (!f || pal.length >= 255) continue; k = pal.length; idx.set(fid, k); pal.push(f.color); }
+    d[y * w + x] = k;
+  }
+  for (const f of S.facs.values()) if (!f.bandit && f.rank >= 2) { const c = S.sets.get(f.capital); if (c) names.push({ n: Sim_facName(f), x: c.x, y: c.y, r: f.rank, p: Math.round(f.pop || 0) }); }
+  names.sort((a, b) => b.p - a.p); names.length = Math.min(names.length, 12);
+  const L = S.snaps || (S.snaps = []); L.push({ y: S.year, w, h, d, pal, names });
+  if (L.length > SNAP_MAX) { const keep = []; const half = L.length >> 1; for (let i = 0; i < L.length; i++) if (i >= half || i % 2 === 0) keep.push(L[i]); S.snaps = keep; }
+}
 function frameBudget(n) { FF.per = n; }
 // ---------- 저장·불러오기 ----------
 // 지형(T)은 씨앗으로 언제든 똑같이 다시 만들 수 있으므로 저장하지 않는다. 세계 상태(S)와 난수 상태만 담는다.
@@ -104,5 +121,5 @@ function importState(o) {
   return S;
 }
 function getSeed() { return WSEED; }
-const Sim = { getSeed, OP_KIND, opOf, FTRAITS, GTRAITS, FT_MAX, FT_BASE, GT_MAX, GT_BASE, toggleTrait, toggleGTrait, ADM_RANKS, ADM_XP, VET_NAMES, VET_XP, CULTURES, TALENT_TYPES, GEO_LAKES, frameBudget, STYLES, SHIPS, GEN_RANKS, GEN_XP, SC, HAN_R, BEASTS, summonBeast, GOODS, equip, WALL_HP, godWall, godDismantle, TRAITS, POLS, POL_NAME, POL_FX, setPolicy, W, H, K: 8, SEASON_LEN, RANKS, SEASONS, GOV, init, update, summon, smite, addZone, setMode, setGov, totals, facName, setName, defend, get S() { return S; }, get T() { return T; }, ll, seasonStep, flushSeason, exportState, importState, get seasonBusy() { return !!(S && S.sphase > 0); } };
+const Sim = { getSeed, OP_KIND, opOf, FTRAITS, GTRAITS, FT_MAX, FT_BASE, GT_MAX, GT_BASE, toggleTrait, toggleGTrait, ADM_RANKS, ADM_XP, VET_NAMES, VET_XP, CULTURES, TALENT_TYPES, GEO_LAKES, frameBudget, STYLES, SHIPS, GEN_RANKS, GEN_XP, SC, HAN_R, BEASTS, summonBeast, GOODS, equip, WALL_HP, godWall, godDismantle, TRAITS, POLS, POL_NAME, POL_FX, setPolicy, W, H, K: 8, SEASON_LEN, RANKS, SEASONS, GOV, init, update, summon, smite, addZone, setMode, setGov, totals, facName, setName, defend, get S() { return S; }, get T() { return T; }, ll, seasonStep, flushSeason, exportState, importState, takeSnap, SNAP_F, get seasonBusy() { return !!(S && S.sphase > 0); } };
 if (typeof module !== 'undefined') module.exports = Sim;

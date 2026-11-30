@@ -169,7 +169,7 @@ function init(seed, preset, wseed) {
   } else log('텅 빈 땅이다. 신이시여, 인간을 소환하라.', 'info');
   rebuildByFac();
   for (const f of S.facs.values()) { f.n = setsOf(f).length; f.pop = setsOf(f).reduce((a, x) => a + x.pop, 0); }
-  buildRoads(); territory(); S.ver++;
+  buildRoads(); territory(); S.chron = []; S.snaps = []; takeSnap(); S.ver++;
   return S;
 }
 
