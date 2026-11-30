@@ -33,6 +33,7 @@ jobs:
         run: |
           npm install --no-audit --no-fund
           rm -rf www && cp -r ../public www
+          echo '{"build": ${{ github.run_number }}, "sha": "'${GITHUB_SHA::7}'"}' > www/apk.json && cat www/apk.json
           npx cap add android
           npx cap sync android
       - name: 아이콘·버전 넣기
@@ -62,7 +63,7 @@ jobs:
         run: |
           VER=$(node -p "require('./package.json').version")
           gh release delete android --yes --cleanup-tag || true
-          gh release create android korea-worldbox.apk --title "한반도 월드박스 안드로이드 앱 (v$VER)" --latest \
+          gh release create android korea-worldbox.apk --title "한반도 월드박스 안드로이드 앱 (v$VER, build ${{ github.run_number }})" --latest \
             --notes "휴대폰에서 korea-worldbox.apk를 눌러 받은 뒤 열어서 설치하세요. 처음 한 번은 '출처를 알 수 없는 앱 설치'를 허용해야 합니다. 인터넷 없이도 돌아갑니다. (커밋 ${GITHUB_SHA::7})"
       - uses: actions/upload-artifact@v4
         with:

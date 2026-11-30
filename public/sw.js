@@ -1,7 +1,7 @@
 'use strict';
 // 한반도 월드박스 서비스 워커: 게임 파일을 기기에 넣어 두어 인터넷이 없어도 켜지게 한다.
 // 인터넷이 될 때는 늘 새 파일을 먼저 받아(새 버전 반영) 기기 사본도 바꿔 두고, 안 될 때만 기기 사본을 쓴다.
-const VERSION = 'kwb-2.9.0';
+const VERSION = 'kwb-2.9.1';
 const CORE = ['./', 'index.html', 'style.css', 'save.js', 'ui.js', 'manifest.webmanifest',
   'sim/01-map.js', 'sim/02-world.js', 'sim/03-economy.js', 'sim/04-factions.js', 'sim/05-war.js', 'sim/06-ops.js',
   'sim/07-trade.js', 'sim/08-path.js', 'sim/09-walls.js', 'sim/10-navy.js', 'sim/11-beasts.js', 'sim/12-main.js',
