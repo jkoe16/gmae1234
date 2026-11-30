@@ -1,0 +1,16 @@
+{
+  "name": "한반도 월드박스",
+  "short_name": "월드박스",
+  "description": "부족이 모여 마을이 되고, 연맹을 거쳐 왕국이 되는 한반도 문명 시뮬레이션",
+  "lang": "ko",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#0f2a3a",
+  "theme_color": "#1f7a6b",
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

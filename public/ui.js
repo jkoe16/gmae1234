@@ -1512,6 +1512,16 @@ async function offerResume() {
   setTimeout(hide, 30000);
 }
 window.KWB = { saveTo, loadFrom, loadRec, renderSlots };
+// ---------- 앱으로 설치 (인터넷 없이도 켜짐) ----------
+// 서비스 워커가 게임 파일을 기기에 넣어 둔다. 크롬·엣지·삼성 인터넷은 '📲 설치' 단추가 뜨고, 아이폰은 공유 → 홈 화면에 추가.
+let installEvt = null;
+if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
+  window.addEventListener('load', () => { navigator.serviceWorker.register('sw.js').catch(e => console.warn('서비스 워커 등록 실패', e)); });
+}
+window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; $('install-app').hidden = false; });
+window.addEventListener('appinstalled', () => { installEvt = null; $('install-app').hidden = true; toast('설치했습니다. 이제 인터넷 없이도 켤 수 있습니다.'); });
+$('install-app').addEventListener('click', async () => { if (!installEvt) return; installEvt.prompt(); try { await installEvt.userChoice; } catch (e) {} installEvt = null; $('install-app').hidden = true; });
+
 // 시작: 지형 만들기(2초 남짓)가 화면을 멈추게 하므로, 로딩 화면을 먼저 그린 뒤 단계마다 한 번씩 숨을 돌리며 진행한다
 // (탭이 뒤에 있으면 requestAnimationFrame이 멈추므로 짧은 타이머로도 넘어가게 한다)
 function bootStep(msg, fn) { return new Promise(res => { $('boot-msg').textContent = msg; let done = false; const go = () => { if (done) return; done = true; setTimeout(() => { fn(); res(); }, 0); }; requestAnimationFrame(go); setTimeout(go, 80); }); }
