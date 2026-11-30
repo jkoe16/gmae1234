@@ -145,7 +145,7 @@ function wallStep() {
       else {
         f.treasury = 0; sg.gar *= 0.75;
         for (let q = sg.i0; q < sg.i1; q++) { const i = g.cells[q]; if (S.wallSeg[i] === sg.id && S.wallHp[i] > 0) { S.wallHp[i] = Math.max(0, S.wallHp[i] - 10); if (S.wallHp[i] === 0) S.wallVer++; } }
-        if (f.rank === 3) f.loyalty = Math.max(0, f.loyalty - 0.3);
+        if (f.rank === 3) loyHit(f, 0.3);
         if (S.year - (f.wallDebtT || -9) >= 3) { f.wallDebtT = S.year; log(f.base + ' ' + RANKS[f.rank] + '이(가) 장성 유지비를 대지 못해 수비병이 흩어지고 성벽이 허물어져 간다.', 'bad'); if (f.rank >= 2) news('wall', f.base + ', 장성 유지비 바닥', '쌓아 올린 성벽이 나라 곳간을 비웠다. 돌보지 못한 성벽이 무너지고 백성의 원성이 높다.', g.cx, g.cy); }
         continue;
       }
@@ -174,7 +174,7 @@ function wallStep() {
       if ((f.treasury || 0) < cost) { quota.set(f.id, 0); continue; } f.treasury -= cost;
       S.wallHp[i] = WALL_HP; quota.set(f.id, q - 1); S.wallVer++;
       { let ns = null, nd = 1e9; const wx = i % W + 0.5, wy = ((i / W) | 0) + 0.5; for (const o of setsOf(f)) if (!o.castle) { const d = Math.hypot(o.x - wx, o.y - wy); if (d < nd) { nd = d; ns = o; } } if (ns) ns.pop = Math.max(1, ns.pop - 0.7 * terrainX); }
-      if (f.rank === 3) f.loyalty = Math.max(0, f.loyalty - 0.6);
+      if (f.rank === 3) loyHit(f, 0.6);
     }
     if (g.cells.every(i => S.wallG[i] !== g.id || S.wallHp[i] !== -1)) {
       g.done = true; const f = S.facs.get(g.fid);

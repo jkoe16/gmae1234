@@ -104,6 +104,50 @@ function rollGTraits(g, f) {
     for (const k in w) { if (g.traits.indexOf(k) >= 0 || g.traits.indexOf(GT_CLASH[k]) >= 0) continue; r -= w[k]; if (r <= 0) { g.traits.push(k); break; } }
   }
 }
+// ---------- 민심 ----------
+// 민심은 0까지 내려갈 수 있다. 다만 낮을수록 떨어지는 힘이 덜 먹혀서(바닥 저항) 0에 닿기는 매우 어렵다:
+// 민심 32 이상에서는 그대로, 20에서는 67%, 10에서는 38%, 0 근처에서는 9%만 떨어진다.
+function loyDamp(l) { return clamp(0.09 + l / 34, 0.09, 1); }
+function loyHit(f, x) { if (!f) return; f.loyalty = Math.max(0, f.loyalty - x * loyDamp(f.loyalty)); }
+const CRISIS_KING = ['성난 백성이 궁궐 문을 부수고 들어와 시해되었다.', '근위대마저 등을 돌려 붙잡힌 뒤 폐위되어 처형되었다.', '민란을 피해 도성을 빠져나가다 성난 무리에게 붙잡혀 죽었다.', '굶주린 백성이 불 지른 궁궐에서 빠져나오지 못하고 승하했다.'];
+// 민심 0: 대위기. 왕이 죽거나(시해·폐위) 나라가 여러 갈래로 쪼개지는 대내전이 난다. 끝나면 20년 동안 회복기를 받는다.
+function loyaltyCrisis(f) {
+  f.crisisAt = S.year; f.recover = S.year + 20; S.crises = (S.crises || 0) + 1;
+  const sets = setsOf(f), [x, y] = capXY(f);
+  const coupP = ({ junta: 0.55, despot: 0.45, civil: 0.3, clan: 0.3 })[f.gov] || 0.35;
+  if (sets.length < 6 || rnd() < coupP) {
+    const old = f.king ? f.king.name : '왕'; const why = pick(CRISIS_KING);
+    crown(f, '민란으로 ' + (why.indexOf('폐위') >= 0 ? '폐위' : '시해'));
+    f.treasury *= 0.5; if (f.gov === 'despot' && rnd() < 0.5) f.gov = 'junta'; else if (f.gov === 'junta' && rnd() < 0.3) f.gov = 'civil';
+    initPol(f); f.pol.tax = 0; f.pol.relief = 1; f.loyalty = 38;
+    const msg = '민심이 바닥까지 떨어진 ' + f.base + ' 왕국에서 ' + old + '이(가) ' + why + ' 새 왕 ' + f.king.name + '이(가) 대사면과 조세 감면을 선포하고 ' + GOV[f.gov].name + ' 체제로 나라를 추스른다.';
+    log(msg, 'bad'); news('coup', f.base + ' 왕국, 민란으로 ' + old + ' 최후', msg, x, y); deed(f, '민란으로 선왕 ' + old + ' 최후, 즉위');
+  } else {
+    // 대내전: 도성에서 먼 고을부터 두세 갈래로 떨어져 나간다 (도성 밖 고을의 최대 45%, 성도 함께 넘어간다)
+    const cap = S.sets.get(f.capital) || sets[0]; const rest = sets.filter(s => s !== cap).sort((a, b) => dist(b, cap) - dist(a, cap));
+    const nGroups = rest.length >= 14 ? 3 : 2, lim = Math.max(2, Math.floor(rest.length * 0.45)); const taken = new Set(), made = [];
+    for (let g = 0; g < nGroups && taken.size < lim; g++) {
+      const seed = rest.find(s => !taken.has(s.id) && (!made.length || made.every(m => dist(s, m.seed) > 14))) || rest.find(s => !taken.has(s.id)); if (!seed) break;
+      const nf = newFaction(seed.base, seed.x, seed.y, (f.traits && f.traits.length && rnd() < 0.6) ? [pick(f.traits)] : []); nf.ag = 0.45 + rnd() * 0.45; nf.culture = seed.cult || cultureAt(seed.x, seed.y);
+      let c = 0; const per = Math.ceil(lim / nGroups);
+      for (const s of rest.slice().sort((a, b) => dist(a, seed) - dist(b, seed))) { if (c >= per || taken.size >= lim) break; if (taken.has(s.id) || (c > 0 && dist(s, seed) > 22)) continue; s.fid = nf.id; s.morale = Math.max(s.morale, 60); taken.add(s.id); c++; }
+      f.war[nf.id] = S.year; nf.war[f.id] = S.year; f.hostile[nf.id] = 30; nf.hostile[f.id] = 30; made.push({ nf, seed, c });
+    }
+    if (f.king && rnd() < 0.25) { const old = f.king.name; crown(f, '내전 중 시해'); log(f.base + ' 왕국의 ' + old + '이(가) 내전의 혼란 속에 시해되었다.', 'bad'); }
+    f.loyalty = 40;
+    const msg = '민심이 바닥까지 떨어진 ' + f.base + ' 왕국이 ' + made.length + '갈래로 쪼개졌다. ' + made.map(m => setName(m.seed) + ' 일대 ' + m.c + '곳(' + m.nf.base + ')').join(', ') + '이(가) 왕조에 맞서 일어섰다. 남은 조정은 대사면을 내리고 민심을 추스른다.';
+    log(msg, 'bad'); news('rebel', f.base + ' 왕국, 대내전 발발', msg, x, y); deed(f, '대내전 (' + made.length + '갈래 분열)');
+    S.dirty = true; rebuildByFac();
+  }
+}
+// 민심 수습책: 민심이 20 아래면 왕이 나라 곳간을 열어 대사면·조세 감면을 내린다 (6년에 한 번)
+function loyaltyRelief(f) {
+  if (f.loyalty >= 20 || f.treasury < 120 || (f.reliefAt && S.year - f.reliefAt < 6)) return;
+  const low = f.loyalty; const spend = Math.max(100, f.treasury * 0.4); f.treasury -= spend; f.reliefAt = S.year;
+  const gain = Math.min(12, 6 + spend / 150); f.loyalty = Math.min(100, f.loyalty + gain);
+  const [x, y] = capXY(f); const msg = f.base + ' 왕국이 나라 곳간을 열어 대사면과 조세 감면을 내렸다. 민심이 ' + Math.round(gain) + '만큼 돌아섰다.';
+  log(msg, 'good'); if (low < 10) news('policy', f.base + ' 왕국, 민심 수습책', msg, x, y);
+}
 const POLS = { tax: ['경세', '평세', '중과세'], draft: ['모병', '징병', '총동원'], stance: ['수성', '균형', '팽창'], relief: ['끔', '켬'], farm: ['끔', '켬'] };
 const POL_NAME = { tax: '조세', draft: '병역', stance: '대외 기조', relief: '진휼', farm: '권농' };
 const POL_FX = {
@@ -128,7 +172,7 @@ function deed(f, text) { if (!f || !f.king) return; const d = f.king.deeds || (f
 function crown(f, cause) { if (f.king) endReign(f, cause); f.king = newKing(f); f.king.deeds = []; return f.king; }
 function kingFall(f, where, how) {
   if (!f || !f.king) return; const old = f.king.name; const [cx, cy] = capXY(f);
-  crown(f, how || ('전사 · ' + where)); f.loyalty = Math.max(0, f.loyalty - 18);
+  crown(f, how || ('전사 · ' + where)); loyHit(f, 18);
   const msg = f.base + ' 왕국의 ' + old + '이(가) ' + where + (how ? '' : '에서 전사했다') + '. ' + f.king.name + '이(가) 급히 왕위에 올랐다. 나라가 크게 흔들린다.';
   log(msg, 'epic'); news('succ', f.base + ' 왕국, ' + old + ' ' + (how ? '최후' : '전사'), msg, cx, cy);
 }
@@ -146,8 +190,11 @@ function applyPolicy(f, key, val, by) {
   news('policy', f.base + ' 왕국, ' + (by === 'god' ? '신탁에 따른 ' : '') + '정책 발표', POL_NAME[key] + ': ' + POLS[key][val] + '. ' + POL_FX[key][val], x, y); return true;
 }
 function aiPolicy(f) {
-  if (f.rank !== 3 || !f.pol || rnd() > 0.3) return;
+  if (f.rank !== 3 || !f.pol) return;
   const p = f.pol, warring = Object.keys(f.war).length > 0; let starving = 0; for (const s of setsOf(f)) if (s.starve > 0) starving++;
+  // 민심이 25 아래면 해마다 반드시 민심부터 챙긴다 (세금·병역을 낮추고, 진휼을 켜고, 팽창을 거둔다)
+  if (f.loyalty < 25) { const fix = []; if (p.tax > 0) fix.push(['tax', p.tax - 1]); if (p.draft > 0) fix.push(['draft', p.draft - 1]); if (!p.relief) fix.push(['relief', 1]); if (p.stance === 2) fix.push(['stance', 1]); if (fix.length) { const [k, v] = fix[0]; applyPolicy(f, k, v, 'ai'); return; } }
+  if (rnd() > 0.3) return;
   const c = [];
   if (f.treasury < 40 && p.tax < 2) c.push(['tax', p.tax + 1]);
   if (f.loyalty < 38 && p.tax > 0) c.push(['tax', p.tax - 1]);
@@ -179,7 +226,7 @@ function makePeace(f, o) {
 function warYear(f) {
   for (const k of Object.keys(f.war)) {
     const o = S.facs.get(+k); if (!o || o.bandit) { delete f.war[k]; continue; } if (f.id > o.id) continue;
-    const yrs = S.year - f.war[k]; const ex = yrs * 0.06 + (f.rank === 3 && f.loyalty < 40 ? 0.12 : 0) + (o.rank === 3 && o.loyalty < 40 ? 0.12 : 0);
+    const yrs = S.year - f.war[k]; const ex = yrs * 0.06 + (f.rank === 3 && f.loyalty < 40 ? 0.12 : 0) + (o.rank === 3 && o.loyalty < 40 ? 0.12 : 0) + (f.rank === 3 && f.loyalty < 20 ? 0.15 : 0) + (o.rank === 3 && o.loyalty < 20 ? 0.15 : 0);
     const opOn = S.ops.some(op => !op.done && op.kind !== 'colony' && ((op.fid === f.id && op.tfid === o.id) || (op.fid === o.id && op.tfid === f.id))); // 큰 작전이 진행 중이면 화친을 미룬다
     if (yrs >= 2 && rnd() < (opOn ? 0.35 : 1) * (0.06 + ex + (ft(f, 'peaceful') || ft(o, 'peaceful') ? 0.06 : 0) - (ft(f, 'warlike') && ft(o, 'warlike') ? 0.03 : 0)) * ((livingTalent(f, 'dip') || livingTalent(o, 'dip')) ? 1.5 : 1)) makePeace(f, o);
   }
@@ -234,8 +281,15 @@ function facStep(f) {
     for (const s of sets) if (!s.castle && !s.cut) { const sur = Math.max(0, s.food - s.pop * 3); const t = sur * taxRate(f); s.food -= t; tax += t; }
     f.treasury = f.treasury * 0.97 + tax; if (f.pol.farm) f.treasury = Math.max(0, f.treasury - 6);
     const avgRes = popNC ? foodSum / popNC : 0;
-    f.loyalty = clamp(f.loyalty + Math.min(0.6, sets.filter(o => o.landmark).length * 0.12) + (livingTalent(f, 'pol') ? 0.45 : 0) + (ft(f, 'devout') ? 0.3 : 0) - (ft(f, 'martial') ? 0.1 : 0) + clamp((avgRes - 2.5) * 0.5, -3, 0.8) + g.loy - taxRate(f) * 5 - Math.max(0, f.n - 8) * 0.07 + (f.king && f.king.trait === 'kind' ? 0.3 : 0) - (f.king && f.king.trait === 'greedy' ? 0.2 : 0) - (f.pol.draft === 2 ? 0.5 : 0) + (f.pol.relief ? 0.2 : 0) + clamp((f.gdpPc - 6) * 0.08, -0.3, 0.5) + (sets.some(o => o.han) ? 0.3 : 0), 0, 100);
-    if (f.loyalty < (f.gov === 'clan' ? 35 : 18)) { if (!f.rebelAt || S.year - f.rebelAt >= 15) rebellion(f); else f.loyalty = Math.max(f.loyalty, 24); }
+    let dl = Math.min(0.6, sets.filter(o => o.landmark).length * 0.12) + (livingTalent(f, 'pol') ? 0.45 : 0) + (ft(f, 'devout') ? 0.3 : 0) - (ft(f, 'martial') ? 0.1 : 0) + clamp((avgRes - 2.5) * 0.5, -3, 0.8) + g.loy - taxRate(f) * 5 - Math.min(3, Math.max(0, f.n - 8) * 0.07) + (f.king && f.king.trait === 'kind' ? 0.3 : 0) - (f.king && f.king.trait === 'greedy' ? 0.2 : 0) - (f.pol.draft === 2 ? 0.5 : 0) + (f.pol.relief ? 0.2 : 0) + clamp((f.gdpPc - 6) * 0.08, -0.3, 0.5) + (sets.some(o => o.han) ? 0.3 : 0);
+    if (dl < 0) dl *= loyDamp(f.loyalty); // 바닥 저항
+    if (f.loyalty < 30) dl += 0.25 + (Object.keys(f.war).length ? 0 : 0.25) + (f.loyalty < 10 ? 0.15 : 0); // 낮으면 백성이 스스로 안정을 찾는 힘
+    if (f.recover > S.year) dl += 0.4; // 대위기 뒤 20년 회복기
+    const before = f.loyalty; f.loyalty = clamp(f.loyalty + dl, 0, 100);
+    if (before >= 6 && f.loyalty < 6 && (!f.warnAt || S.year - f.warnAt >= 10)) { f.warnAt = S.year; const [wx, wy] = capXY(f); news('rebel', f.base + ' 왕국, 민심이 바닥으로', f.base + ' 왕국의 민심이 ' + Math.round(f.loyalty) + '까지 떨어졌다. 이대로 0이 되면 왕이 쫓겨나거나 나라가 쪼개질 수 있다.', wx, wy); }
+    if (f.loyalty <= 0.5 && (!f.crisisAt || S.year - f.crisisAt >= 25)) loyaltyCrisis(f);
+    else if (f.loyalty < (f.gov === 'clan' ? 35 : 18) && (!f.rebelAt || S.year - f.rebelAt >= 15)) rebellion(f); // (예전엔 반란 뒤 15년 동안 민심이 24 아래로 내려가지 않게 막았다)
+    if (S.season === 0) loyaltyRelief(f);
     if (f.king) { if (f.pop > (f.king.peak || 0)) f.king.peak = f.pop; if (f.n > (f.king.peakN || 0)) f.king.peakN = f.n; }
     if (S.season === 0) { kingYear(f); aiPolicy(f); }
     if (S.season === 0 && f.king && !f.king.stele && f.treasury >= 2500 && ((f.king.conq || 0) >= 5 || f.n >= 20) && rnd() < 0.08 && S.steles.filter(x => x.fid === f.id && !x.down).length < 3) erectStele(f);
@@ -286,10 +340,10 @@ function kingYear(f) {
   const k = f.king; if (!k) return; k.age++;
   if (rnd() < 1 - Math.pow(1 - ABSURD_P, 4)) { const how = pick(ABSURD_KING); const nm = k.name; kingFall(f, nm + '이(가) ' + how, '황당한 죽음 · ' + how); S.absurd.unshift({ y: S.year, msg: f.base + ' 왕국의 ' + nm + '이(가) ' + how }); const [ax, ay] = capXY(f); news('absurd', f.base + ' 왕국 ' + nm + ', 어이없는 최후', f.base + ' 왕국의 ' + nm + '이(가) ' + how + ' 온 나라가 할 말을 잃었다.', ax, ay); return; } const g = f.gov; const [cx, cy] = capXY(f);
   if (g === 'despot' && f.loyalty < 30 && rnd() < 0.12) { f.gov = 'junta'; crown(f, '무신정변으로 쫓겨남'); f.loyalty = 45; initPol(f); log('장군들이 궁을 에워싸 ' + f.base + ' 왕국의 전제왕정이 무너졌다. 무신정권이 들어섰다.', 'epic'); news('coup', f.base + ' 왕국, 무신정변', '장군들이 궁을 에워싸 전제왕정이 무너졌다. ' + f.king.name + '을(를) 앞세운 무신정권이 들어섰다.', cx, cy); return; }
-  if (g === 'junta' && rnd() < (f.loyalty < 50 ? 0.04 : 0.015)) { const old = k.name; crown(f, '정변으로 실각'); f.loyalty = Math.max(0, f.loyalty - 10); log(f.base + ' 왕국에서 무신정변이 일어나 권신이 바뀌었다.', 'bad'); news('coup', f.base + ' 왕국, 권신 교체', old + ' 세력이 쫓겨나고 ' + f.king.name + '이(가) 실권을 쥐었다.', cx, cy); return; }
+  if (g === 'junta' && rnd() < (f.loyalty < 50 ? 0.04 : 0.015)) { const old = k.name; crown(f, '정변으로 실각'); loyHit(f, 10); log(f.base + ' 왕국에서 무신정변이 일어나 권신이 바뀌었다.', 'bad'); news('coup', f.base + ' 왕국, 권신 교체', old + ' 세력이 쫓겨나고 ' + f.king.name + '이(가) 실권을 쥐었다.', cx, cy); return; }
   if (rnd() < Math.max(0, k.age - 45) * 0.012) {
     const old = k.name;
-    if (rnd() < 0.15) { f.loyalty = Math.max(0, f.loyalty - 15); crown(f, '노환으로 승하 (뒤이어 왕위 다툼)'); log(f.base + ' 왕국에서 ' + old + '이(가) 죽고 왕위를 다투는 난이 일어났다.', 'bad'); news('succ', f.base + ' 왕국, 왕위 계승 분쟁', old + '이(가) 승하하자 왕위를 다투는 난이 일어났다. 민심이 크게 흔들린다.', cx, cy); }
+    if (rnd() < 0.15) { loyHit(f, 15); crown(f, '노환으로 승하 (뒤이어 왕위 다툼)'); log(f.base + ' 왕국에서 ' + old + '이(가) 죽고 왕위를 다투는 난이 일어났다.', 'bad'); news('succ', f.base + ' 왕국, 왕위 계승 분쟁', old + '이(가) 승하하자 왕위를 다투는 난이 일어났다. 민심이 크게 흔들린다.', cx, cy); }
     else { crown(f, '노환으로 승하 · 향년 ' + k.age + '세'); log(f.base + ' 왕국의 ' + old + '이(가) 승하하고 ' + f.king.name + '이(가) 즉위했다.', 'info'); news('succ', f.base + ' 왕국, 새 왕 즉위', old + '이(가) 승하하고 ' + f.king.name + '(' + TRAITS[f.king.trait] + ')이(가) 즉위했다.', cx, cy); }
   }
 }

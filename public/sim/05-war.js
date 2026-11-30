@@ -183,7 +183,7 @@ function tryCutFor(f, sets, t) {
 function surrender(a, t, F) {
   const old = S.facs.get(t.fid);
   t.fid = a.fid; t.garrison = (t.castle ? t.garrison : 0) + a.size * 0.4; a.size *= 0.6; t.fear = 0; t.cd = 4; t.morale = 45; t.blkUntil = 0; S.dirty = true;
-  if (old) old.loyalty = Math.max(0, old.loyalty - 8);
+  if (old) loyHit(old, 8);
   const msg = F.base + '의 ' + a.cmd.title + ' ' + a.cmd.name + '이(가) ' + (old ? old.base + '의 ' : '') + setName(t) + '을(를) 에워싼 지 ' + Math.round(a.bT / SEASON_LEN) + '철 만에, 굶주린 성이 문을 열고 항복했다.';
   log(msg, 'war'); news('fall', setName(t) + ' 항복', msg, t.x, t.y); addXp(a, 40);
   rebuildByFac(); decideNext(a);
@@ -294,15 +294,15 @@ function battleCore(a, t) {
   if (A > D) {
     a.cmd.wins = (a.cmd.wins || 0) + 1; addXp(a, 20 + D * 0.15); t.burnUntil = S.clock + 14;
     const kill = Math.min(t.pop * 0.45, A * 0.4); t.pop -= kill; S.fx.push({ t: 'dmg', x: t.x, y: t.y - 1.4, age: 0, life: 1.6, v: Math.round(kill), big: true }); a.size = Math.max(1, a.size - D * 0.45 * vetDef(a) * equipDef(a)); a.eq = Math.max(30, (a.eq || 100) - 3); t.garrison *= 0.5; t.morale = Math.max(0, t.morale - 25);
-    if (TF) TF.loyalty = Math.max(0, TF.loyalty - 2);
+    if (TF) loyHit(TF, 2);
     if (a.kind === 'conquer' && A > D * 1.15 && t.pop >= 3) {
       steleConquered(t, F);
-      addXp(a, 15); const old = TF; if (t.capital || t.castle || t.pop >= 60) { deed(F, setName(t) + ' 함락'); deed(old, setName(t) + '을(를) 잃음'); } if (F.king) F.king.conq = (F.king.conq || 0) + 1; if (old && old.king) old.king.lost = (old.king.lost || 0) + 1; const wasCap = t.capital; t.fid = a.fid; t.garrison += a.size * 0.4; a.size *= 0.6; t.fear = 0; t.pop *= gt(a.cmd, 'cruel') ? 0.7 : 0.85; if (gt(a.cmd, 'cruel') && old) old.loyalty = Math.max(0, old.loyalty - 5); t.cd = 4; t.morale = 50; S.dirty = true;
+      addXp(a, 15); const old = TF; if (t.capital || t.castle || t.pop >= 60) { deed(F, setName(t) + ' 함락'); deed(old, setName(t) + '을(를) 잃음'); } if (F.king) F.king.conq = (F.king.conq || 0) + 1; if (old && old.king) old.king.lost = (old.king.lost || 0) + 1; const wasCap = t.capital; t.fid = a.fid; t.garrison += a.size * 0.4; a.size *= 0.6; t.fear = 0; t.pop *= gt(a.cmd, 'cruel') ? 0.7 : 0.85; if (gt(a.cmd, 'cruel') && old) loyHit(old, 5); t.cd = 4; t.morale = 50; S.dirty = true;
       // 바다를 건너온 군대가 빼앗은 고을: 돌아갈 길이 없으니 대부분 성에 남아 지키고, 본국은 상륙선으로 증원군을 보낸다
       if (a.landed && !setsOf(F).some(o => o !== t && o.comp === t.comp)) { t.garrison += a.size * 0.5; a.size *= 0.5; t.morale = 75; t.bh = { fid: a.fid, until: S.clock + 90 }; F.reinf = { tid: t.id, until: S.clock + 150, sent: 0 }; F.navEscort = { id: t.id, t: S.clock }; opLog(opOf(a) || { notes: [] }, F.base + '이(가) ' + setName(t) + '에 교두보를 세웠다. 상륙군이 목책을 두르고 버티는 사이 본국이 증원군을 실어 나른다.'); }
       log(F.base + '의 ' + who + '이(가) ' + setName(t) + '을(를) 점령했다.', 'war');
       if (t.capital || t.castle || t.pop >= 60 || bigSiege) news('fall', setName(t) + ' 함락', F.base + '의 ' + who + '이(가) ' + (old ? old.base + '의 ' : '') + setName(t) + '을(를) 함락시켰다.', t.x, t.y);
-      if (old) { old.loyalty = Math.max(0, old.loyalty - 6); if (wasCap && old.rank === 3 && old.king && rnd() < 0.35) kingFall(old, '도성 ' + setName(t) + '이(가) 함락될 때 성을 지키다 죽었다', '도성 함락 때 순국 · ' + setName(t)); }
+      if (old) { loyHit(old, 6); if (wasCap && old.rank === 3 && old.king && rnd() < 0.35) kingFall(old, '도성 ' + setName(t) + '이(가) 함락될 때 성을 지키다 죽었다', '도성 함락 때 순국 · ' + setName(t)); }
       rebuildByFac();
     } else {
       const pl = gt(a.cmd, 'plunder'), lootF = t.food * (pl ? 0.65 : 0.45), lootL = t.live * (pl ? 0.45 : 0.3); t.food -= lootF; t.live -= lootL; a.loot += lootF; a.liv += lootL; t.pop *= 0.94; a.morale = Math.min(100, a.morale + 10);

@@ -88,7 +88,7 @@ function beastAct(b, t) {
   } else if (b.type === 'gumiho') {
     b.state = 'court'; b.court += 1.5;
     t.pop -= 0.4; b.kills += 0.4;
-    if (f) { const dv = ft(f, 'devout') ? 0.5 : 1; if (f.rank === 3) f.loyalty = Math.max(0, f.loyalty - 1.5 * dv); f.treasury = (f.treasury || 0) * (1 - 0.03 * dv); }
+    if (f) { const dv = ft(f, 'devout') ? 0.5 : 1; if (f.rank === 3) loyHit(f, 1.5 * dv); f.treasury = (f.treasury || 0) * (1 - 0.03 * dv); }
     if (b.court < 2) beastLog(b, '아리따운 여인이 ' + setName(t) + '에 들어와 궁에 머물기 시작했다.', 'info');
     const pe = 0.03 * (1 + t.bar + t.tower) + (f && f.king && f.king.trait === 'wise' ? 0.05 : 0) + (ft(f, 'devout') ? 0.04 : 0);
     if (!b.exposed && rnd() < pe) {
@@ -97,7 +97,7 @@ function beastAct(b, t) {
       return;
     }
     if (b.court >= 24 && f && f.rank === 3 && f.king && rnd() < 0.3) {
-      const old = f.king.name; crown(f, '구미호에게 홀려 승하'); f.loyalty = Math.max(0, f.loyalty - 15);
+      const old = f.king.name; crown(f, '구미호에게 홀려 승하'); loyHit(f, 15);
       beastLog(b, f.base + ' 왕국의 ' + old + '이(가) 구미호에게 홀려 정사를 버리다 끝내 승하했다. ' + f.king.name + '이(가) 어지러운 나라를 물려받았다.', 'bad', f.base + ' 왕국, 구미호에 홀린 왕 승하');
       b.state = 'wander'; b.rest = 30; b.court = 0; b.hx = b.x + (rnd() - 0.5) * 40; b.hy = b.y + (rnd() - 0.5) * 40;
     }
