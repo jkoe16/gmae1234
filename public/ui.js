@@ -945,6 +945,7 @@ function frame(now) {
     }
     if (!small) { ctx.fillStyle = '#1c1712'; ctx.fill(ppl); ctx.fillStyle = '#f4efe2'; ctx.fill(liv); } }
   drawOps(S, vis, t);
+  drawMy(t);
   for (const w of (S.wrecks || [])) if (vis(w.x, w.y, 4)) drawWreck(w, t);
   for (const sh of S.ships) if (vis(sh.x, sh.y, 3)) drawShip(sh, t);
   for (const c of S.caravans) if (vis(c.x, c.y, 2)) drawCaravan(c);
@@ -1021,7 +1022,7 @@ function loop(now) {
   const f0 = performance.now(); PERF.cur.sim = f0 - lt0; PERF.cur.n = nSteps; PERF.cur.season = hadSeason;
   frame(now); const f1 = performance.now(); PERF.cur.frame = f1 - f0;
   drainSfx();
-  uiAcc += dtReal; if (uiAcc > 0.4) { uiAcc = 0; updatePanel(); PERF.cur.panel = performance.now() - f1; }
+  uiAcc += dtReal; if (uiAcc > 0.4) { uiAcc = 0; updatePanel(); updateMy(); if (++achAcc >= 5) { achAcc = 0; checkAch(); } PERF.cur.panel = performance.now() - f1; }
   PERF.push(now);
 }
 
@@ -1145,7 +1146,7 @@ function updatePanel() {
     if (!f) { st.sel = null; box.innerHTML = '<p class="muted">선택한 세력이 사라졌습니다.</p>'; }
     else {
       const names = o => Object.keys(o).map(k => S.facs.get(+k)).filter(Boolean).map(x => '<span class="sw" style="background:' + x.color + '"></span>' + Sim.facName(x));
-      let h = '<h3><span class="sw" style="background:' + f.color + '"></span>' + Sim.facName(f) + '</h3><dl class="kv"><dt>특성</dt><dd>' + fTags(f) + '</dd><dt>규모</dt><dd>정착지 ' + f.n + ' · 인구 ' + num(f.pop) + ' · 성 ' + f.castles + ' · 군대 ' + S.armies.filter(a => a.fid === f.id).length + '</dd>' + '<dt>문화</dt><dd>' + (Sim.CULTURES[f.culture] ? Sim.CULTURES[f.culture].name : '') + ' · 기념물 ' + [...S.sets.values()].filter(o => o.fid === f.id && o.landmark).length + ' · 비석 ' + (S.steles || []).filter(x => x.fid === f.id && !x.down).length + '</dd>' +
+      let h = '<h3><span class="sw" style="background:' + f.color + '"></span>' + Sim.facName(f) + '</h3>' + (f.bandit ? '' : '<button type="button" class="chip mybtn" data-my="' + f.id + '" aria-pressed="' + (S.myFid === f.id) + '">' + (S.myFid === f.id ? '★ 내 나라 (누르면 해제)' : '☆ 내 나라로 정하기') + '</button>') + '<dl class="kv"><dt>특성</dt><dd>' + fTags(f) + '</dd><dt>규모</dt><dd>정착지 ' + f.n + ' · 인구 ' + num(f.pop) + ' · 성 ' + f.castles + ' · 군대 ' + S.armies.filter(a => a.fid === f.id).length + '</dd>' + '<dt>문화</dt><dd>' + (Sim.CULTURES[f.culture] ? Sim.CULTURES[f.culture].name : '') + ' · 기념물 ' + [...S.sets.values()].filter(o => o.fid === f.id && o.landmark).length + ' · 비석 ' + (S.steles || []).filter(x => x.fid === f.id && !x.down).length + '</dd>' +
         '<dt>GDP</dt><dd>' + num(f.gdp || 0) + '냥/년 · 1인당 ' + (f.gdpPc || 0).toFixed(1) + '</dd>' +
         '<dt>무장</dt><dd>장비 +' + Math.round((Sim.equip(f) - 1) * 100) + '% ' + bar(Sim.equip(f) - 1, 0.35) + '</dd>' +
         (f.rank < 3 ? '<dt>국고</dt><dd>' + num(f.treasury || 0) + '냥</dd>' : '') +
@@ -1409,6 +1410,7 @@ $('op-list').addEventListener('click', opClick); $('sel-body').addEventListener(
 $('fac-list').addEventListener('click', e => { const b = e.target.closest('[data-fid]'); if (!b) return; st.sel = { type: 'fac', id: +b.dataset.fid }; updatePanel(); if (IS_MOBILE) mobileTab('sel'); });
 $('sel-body').addEventListener('pointerdown', e => {
   const kb = e.target.closest('[data-kings]'); if (kb) { openKings(+kb.dataset.kings); return; }
+  const mb = e.target.closest('[data-my]'); if (mb) { setMy(+mb.dataset.my); return; }
   if (st.sel && st.sel.type === 'wall') { const wb = e.target.closest('[data-wall]'); if (!wb) return; if (wb.dataset.wall === 'seg') Sim.godDismantle('seg', st.sel.sid); else Sim.godDismantle('all', st.sel.gid); updatePanel(); return; }
   const fm = e.target.closest('[data-favme]'); if (fm && st.sel && st.sel.type === 'army') { const a = Sim.S.armies.find(x => x.id === st.sel.id); if (a && a.cmd) setFav(a.cmd, !a.cmd.fav); updatePanel(); return; }
   const fg = e.target.closest('[data-favg]'); if (fg) { const [fid, nm] = fg.dataset.favg.split(':'); const F = Sim.S.facs.get(+fid); const g = F && (F.gens || []).find(x => x.name === decodeURIComponent(nm) && !x.dead); if (g) setFav(g, !g.fav); updatePanel(); return; }
@@ -1449,14 +1451,14 @@ function metaText(m) {
 }
 async function saveTo(slot, quiet) {
   if (saving || !Sim.S) return false; saving = true;
-  try { const rec = await KWSave.pack(Sim.exportState(), worldMeta()); await KWSave.put(slot, rec); if (!quiet) toast((SLOTS.find(x => x[0] === slot) || [, slot])[1] + '에 저장했습니다.'); return true; }
+  try { const rec = await KWSave.pack(Sim.exportState(), worldMeta()); await KWSave.put(slot, rec); if (slot !== 'auto') achSaved = true; if (!quiet) toast((SLOTS.find(x => x[0] === slot) || [, slot])[1] + '에 저장했습니다.'); return true; }
   catch (e) { if (!quiet) toast('저장하지 못했습니다: ' + (e && e.message || e)); console.warn('저장 실패', e); return false; }
   finally { saving = false; }
 }
 function afterLoad() {
   st.sel = null; simAcc = 0; const m = worldMeta(); st.preset = m.preset; $('seed').value = m.seed;
   try { history.replaceState(null, '', '#seed=' + m.seed + (m.preset === 'empty' ? '&empty' : '')); } catch (e) {}
-  terrVerDrawn = -1; logSeqShown = -1; newsShown = 0; logKey = ''; $('news').innerHTML = ''; bgKey = ''; stKeyV = ''; updatePanel();
+  terrVerDrawn = -1; logSeqShown = -1; newsShown = 0; logKey = ''; $('news').innerHTML = ''; bgKey = ''; stKeyV = ''; updatePanel(); updateMy();
 }
 async function loadRec(rec, label) {
   try { const o = await KWSave.unpack(rec); Sim.importState(o); if (rec.meta && rec.meta.preset) st.preset = rec.meta.preset; afterLoad(); toast((label ? label + '을(를) ' : '세계를 ') + '불러왔습니다. 태초 ' + Sim.S.year + '년 ' + SEASONS[Sim.S.season]); return true; }
@@ -1512,6 +1514,128 @@ async function offerResume() {
   setTimeout(hide, 30000);
 }
 window.KWB = { saveTo, loadFrom, loadRec, renderSlots };
+// ---------- 내 나라 ----------
+// 나라 하나를 '내 나라'로 정하면 지도 아래에 늘 보이고, 도성에 금빛 고리가 뜬다. 저장한 세계에도 함께 남는다.
+function myFac() { const S = Sim.S; return S && S.myFid != null ? S.facs.get(S.myFid) : null; }
+function setMy(fid) {
+  const S = Sim.S; if (fid == null || S.myFid === fid) { S.myFid = null; toast('내 나라를 해제했습니다.'); }
+  else { S.myFid = fid; const f = S.facs.get(fid); toast('★ ' + Sim.facName(f) + '을(를) 내 나라로 정했습니다.'); }
+  updateMy(); updatePanel();
+}
+function updateMy() {
+  const S = Sim.S, chip = $('mychip'); if (!S) return;
+  if (S.myFid != null && !S.facs.has(S.myFid)) {
+    // 내 나라가 무너졌다
+    const name = S.myName || '내 나라'; S.myFid = null; S.myLost = (S.myLost || 0) + 1;
+    toast(name + '이(가) 역사 속으로 사라졌습니다. 세력 탭에서 새 나라를 골라 보세요.');
+  }
+  const f = myFac();
+  if (!f) { chip.hidden = true; return; }
+  S.myName = Sim.facName(f);
+  let rank = 1; for (const o of S.facs.values()) if (!o.bandit && (o.pop || 0) > (f.pop || 0)) rank++;
+  chip.textContent = '★ 내 나라 · ' + S.myName + ' · 고을 ' + (f.n || 0) + ' · 인구 ' + num(f.pop || 0) + ' · ' + rank + '위';
+  chip.hidden = false;
+}
+$('mychip').addEventListener('click', () => { const f = myFac(); if (!f) return; st.sel = { type: 'fac', id: f.id }; const c = Sim.S.sets.get(f.capital) || [...Sim.S.sets.values()].find(s => s.fid === f.id); if (c) focusAt(c.x, c.y); updatePanel(); if (IS_MOBILE) mobileTab('sel'); });
+function drawMy(t) {
+  const f = myFac(); if (!f) return; const c = Sim.S.sets.get(f.capital); if (!c) return;
+  const r = (16 + (t * 1.2 % 1) * 10) / Math.max(0.6, view.s), a = 1 - (t * 1.2 % 1);
+  ctx.beginPath(); ctx.arc(c.x * K, c.y * K, r + 10, 0, 7); ctx.strokeStyle = 'rgba(255,210,63,' + (0.85 * a).toFixed(2) + ')'; ctx.lineWidth = 3 / Math.max(0.6, view.s); ctx.stroke();
+}
+
+// ---------- 역사: 연표·영토 변화·업적 ----------
+let histTab = 'chron';
+function openHist(tab) { $('hist').hidden = false; showHistTab(tab || histTab); $('close-hist').focus(); }
+function closeHist() { $('hist').hidden = true; rpStop(); $('open-hist').focus(); }
+function showHistTab(tab) {
+  histTab = tab; document.querySelectorAll('[data-ht]').forEach(b => b.setAttribute('aria-pressed', b.dataset.ht === tab ? 'true' : 'false'));
+  document.querySelectorAll('[data-hp]').forEach(p => { p.hidden = p.dataset.hp !== tab; });
+  if (tab === 'chron') renderChron(); else if (tab === 'replay') rpOpen(); else renderAch();
+  if (tab !== 'replay') rpStop();
+}
+function renderChron() {
+  const C = (Sim.S.chron || []).slice().reverse(); let y = null, h = '';
+  for (const e of C) { if (e.yr !== y) { y = e.yr; h += '<li class="cy">태초 ' + y + '년</li>'; }
+    h += '<li><button type="button"' + (e.x != null ? ' data-cx="' + e.x + ',' + e.y + '"' : '') + '><span class="ntag k-' + e.k + '">' + (NTAG[e.k] || '소식') + '</span><span>' + esc(e.head) + ' <span class="muted small">' + SEASONS[e.s] + '</span></span></button></li>'; }
+  $('chron-list').innerHTML = h || '<li class="muted">아직 큰 일이 없었습니다. 세계를 조금 더 흘려 보내 보세요.</li>';
+}
+$('chron-list').addEventListener('click', e => { const b = e.target.closest('[data-cx]'); if (!b) return; const [x, y] = b.dataset.cx.split(',').map(Number); closeHist(); focusAt(x, y); });
+// 영토 변화 다시보기
+let rpTimer = null, rpLand = null, rpLandKey = '';
+function rpLandImg(w, h) {
+  // 땅·바다 바탕은 지형에서 한 번만 만든다
+  const key = w + 'x' + h + ':' + (Sim.T && Sim.T.seed); if (rpLand && rpLandKey === key) return rpLand;
+  const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d'), im = g.createImageData(w, h), F = Sim.SNAP_F, T = Sim.T;
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const cx = Math.min(Sim.W - 1, x * F + (F >> 1)), cy = Math.min(Sim.H - 1, y * F + (F >> 1)), i = cy * Sim.W + cx, o = (y * w + x) * 4, land = T.walk[i] === 1 || (T.elev && T.elev[i] > 0 && !T.ocean[i]);
+    if (land) { im.data[o] = 196; im.data[o + 1] = 188; im.data[o + 2] = 160; } else { im.data[o] = 22; im.data[o + 1] = 58; im.data[o + 2] = 82; } im.data[o + 3] = 255; }
+  g.putImageData(im, 0, 0); rpLand = c; rpLandKey = key; return c;
+}
+function rpDraw(i) {
+  const L = Sim.S.snaps || []; const sn = L[i]; const cv2 = $('replay'); if (!sn) return;
+  const sc = 3; if (cv2.width !== sn.w * sc || cv2.height !== sn.h * sc) { cv2.width = sn.w * sc; cv2.height = sn.h * sc; }
+  const g = cv2.getContext('2d'); g.imageSmoothingEnabled = false; g.drawImage(rpLandImg(sn.w, sn.h), 0, 0, sn.w * sc, sn.h * sc);
+  for (let k = 1; k < sn.pal.length; k++) { g.fillStyle = sn.pal[k]; g.globalAlpha = 0.78; g.beginPath(); for (let j = 0; j < sn.d.length; j++) if (sn.d[j] === k) g.rect((j % sn.w) * sc, ((j / sn.w) | 0) * sc, sc, sc); g.fill(); }
+  g.globalAlpha = 1; g.font = '700 13px "Gowun Batang",serif'; g.textAlign = 'center'; g.lineWidth = 3; g.strokeStyle = 'rgba(10,14,14,.85)'; g.fillStyle = '#fff3d0';
+  for (const n of sn.names || []) { const x = n.x / Sim.SNAP_F * sc, y = n.y / Sim.SNAP_F * sc; g.strokeText(n.n, x, y); g.fillText(n.n, x, y); }
+  $('rp-year').textContent = '태초 ' + sn.y + '년'; $('rp-pos').value = i;
+}
+function rpOpen() { const L = Sim.S.snaps || []; $('rp-pos').max = Math.max(0, L.length - 1); rpDraw(Math.max(0, L.length - 1)); }
+function rpStop() { if (rpTimer) { clearInterval(rpTimer); rpTimer = null; } $('rp-play').textContent = '▶ 재생'; }
+$('rp-play').addEventListener('click', () => {
+  if (rpTimer) { rpStop(); return; } const L = Sim.S.snaps || []; if (L.length < 2) { toast('아직 기록이 적습니다. 세계를 조금 더 흘려 보내 보세요.'); return; }
+  let i = +$('rp-pos').value; if (i >= L.length - 1) i = 0; $('rp-play').textContent = '⏸ 멈춤';
+  rpTimer = setInterval(() => { i++; if (i >= L.length) { rpStop(); return; } rpDraw(i); }, Math.max(60, Math.min(250, 12000 / L.length)));
+});
+$('rp-pos').addEventListener('input', () => { rpStop(); rpDraw(+$('rp-pos').value); });
+$('open-hist').addEventListener('click', () => openHist());
+$('close-hist').addEventListener('click', closeHist);
+$('hist').addEventListener('click', e => { if (e.target.id === 'hist') closeHist(); const b = e.target.closest('[data-ht]'); if (b) showHistTab(b.dataset.ht); });
+window.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('hist').hidden) closeHist(); });
+
+// 업적: 이 브라우저에 평생 쌓인다 (세계를 새로 열어도 남음)
+const ACH = [
+  ['league', '첫 연맹', '부족과 마을이 모여 연맹이 섰다', (S, t) => t.ranks[2] + t.ranks[3] > 0],
+  ['kingdom', '첫 왕국', '왕을 세운 나라가 나타났다', (S, t) => t.ranks[3] > 0],
+  ['century', '백 년의 역사', '세계가 100년을 넘겼다', S => S.year >= 100],
+  ['three', '삼백 년의 역사', '세계가 300년을 넘겼다', S => S.year >= 300],
+  ['sets500', '고을 오백', '고을이 500곳을 넘었다', (S, t) => t.sets >= 500],
+  ['pop100k', '인구 십만', '온 세상 인구가 10만을 넘었다', (S, t) => t.pop >= 100000],
+  ['naval', '바다의 싸움', '판옥선이 처음으로 배를 격침했다', S => S.news.some(n => n.k === 'naval')],
+  ['colony', '바다 건너 개척', '개척 원정대가 바다 건너 고을을 세웠다', S => (S.chron || []).some(n => n.k === 'colony')],
+  ['han', '한강의 주인', '한강 유역을 손에 넣은 나라가 나왔다', S => (S.chron || []).some(n => n.k === 'han')],
+  ['coup', '정변과 반란', '왕이 쫓겨나거나 반란이 일어났다', S => (S.chron || []).some(n => n.k === 'coup' || n.k === 'rebel')],
+  ['absurd', '어이없는 죽음', '0.00001%의 황당한 죽음을 목격했다', S => (S.absurd || []).length > 0],
+  ['hegemon', '천하의 패자', '한 나라가 온 세상 고을의 절반을 차지했다', (S, t) => { if (t.sets < 150) return false; for (const f of S.facs.values()) if (!f.bandit && (f.n || 0) >= t.sets * 0.5) return true; return false; }],
+  ['wall', '장성', '장성이 세워졌다', S => S.walls && S.walls.size > 0],
+  ['beast', '요괴 출현', '요괴가 세상에 나타났다', S => S.beasts.length > 0],
+  ['my', '내 나라', '나라 하나를 내 나라로 정했다', S => S.myFid != null],
+  ['mykingdom', '내 나라의 왕', '내 나라가 왕국이 되었다', S => { const f = S.myFid != null && S.facs.get(S.myFid); return !!(f && f.rank === 3); }],
+  ['mytop', '으뜸가는 나라', '내 나라가 인구 1위가 되었다 (세력 5곳 이상일 때)', S => { const f = S.myFid != null && S.facs.get(S.myFid); if (!f) return false; let n = 0, top = true; for (const o of S.facs.values()) if (!o.bandit) { n++; if ((o.pop || 0) > (f.pop || 0)) top = false; } return top && n >= 5; }],
+  ['myfall', '흥망성쇠', '내 나라가 무너지는 것을 지켜보았다', S => (S.myLost || 0) > 0],
+  ['saved', '역사를 기록하다', '세계를 직접 저장했다', () => achSaved],
+  ['installed', '내 손 안의 세계', '앱으로 설치해서 열었다', () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true]
+];
+let achGot = {}, achSaved = false; try { achGot = JSON.parse(localStorage.getItem('kwb-ach') || '{}') || {}; } catch (e) {}
+function checkAch() {
+  const S = Sim.S; if (!S) return; const t = Sim.totals(); let added = false;
+  for (const [id, name, , test] of ACH) { if (achGot[id]) continue; let ok = false; try { ok = test(S, t); } catch (e) {} if (ok) { achGot[id] = { y: S.year, t: Date.now() }; added = true; toast('🏅 업적 달성: ' + name); } }
+  if (added) { try { localStorage.setItem('kwb-ach', JSON.stringify(achGot)); } catch (e) {} if (!$('hist').hidden && histTab === 'ach') renderAch(); }
+}
+function renderAch() {
+  const n = ACH.filter(a => achGot[a[0]]).length; $('ach-sum').textContent = ACH.length + '개 가운데 ' + n + '개를 이루었습니다. 이 브라우저에 계속 쌓입니다.';
+  $('ach-list').innerHTML = ACH.map(([id, name, desc]) => { const g = achGot[id]; return '<li' + (g ? '' : ' class="lock"') + '><b>' + (g ? '🏅 ' : '🔒 ') + name + '</b><span>' + desc + (g ? ' · 태초 ' + g.y + '년에 달성' : '') + '</span></li>'; }).join('');
+}
+let achAcc = 0;
+// ---------- 앱으로 설치 (인터넷 없이도 켜짐) ----------
+// 서비스 워커가 게임 파일을 기기에 넣어 둔다. 크롬·엣지·삼성 인터넷은 '📲 설치' 단추가 뜨고, 아이폰은 공유 → 홈 화면에 추가.
+let installEvt = null;
+if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
+  window.addEventListener('load', () => { navigator.serviceWorker.register('sw.js').catch(e => console.warn('서비스 워커 등록 실패', e)); });
+}
+window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; $('install-app').hidden = false; });
+window.addEventListener('appinstalled', () => { installEvt = null; $('install-app').hidden = true; toast('설치했습니다. 이제 인터넷 없이도 켤 수 있습니다.'); });
+$('install-app').addEventListener('click', async () => { if (!installEvt) return; installEvt.prompt(); try { await installEvt.userChoice; } catch (e) {} installEvt = null; $('install-app').hidden = true; });
+
 // 시작: 지형 만들기(2초 남짓)가 화면을 멈추게 하므로, 로딩 화면을 먼저 그린 뒤 단계마다 한 번씩 숨을 돌리며 진행한다
 // (탭이 뒤에 있으면 requestAnimationFrame이 멈추므로 짧은 타이머로도 넘어가게 한다)
 function bootStep(msg, fn) { return new Promise(res => { $('boot-msg').textContent = msg; let done = false; const go = () => { if (done) return; done = true; setTimeout(() => { fn(); res(); }, 0); }; requestAnimationFrame(go); setTimeout(go, 80); }); }

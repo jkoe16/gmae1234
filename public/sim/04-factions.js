@@ -181,7 +181,9 @@ function taxRate(f) { return GOV[f.gov].tax * [0.6, 1, 1.5][f.pol.tax] * (f.king
 function farmPol(f) { return (f && f.rank === 3 && f.pol) ? (f.pol.farm ? 1.08 : 1) * (f.king && f.king.trait === 'wise' ? 1.05 : 1) : 1; }
 function capXY(f) { const c = S.sets.get(f.capital) || setsOf(f)[0]; return c ? [c.x, c.y] : [null, null]; }
 function sfx(type, x, y) { if (S.sfx && S.sfx.length < 40) S.sfx.push({ type, x, y }); }
-function news(k, head, body, x, y) { const snd = { war: 'horn', found: 'gong', fall: 'gong', beast: 'roar', god: 'chime', coup: 'gong', end: 'gong' }[k]; if (snd) sfx(snd, x, y); S.news.push({ id: ++S.nidc, yr: S.year, s: S.season, k, head, body, x, y }); if (S.news.length > 240) S.news.shift(); }
+// 연표에 남길 큰 사건 (건국·멸망·합병·정변·반란·왕위·한강·개척·평화·재난·황당한 죽음)
+const CHRON_K = { found: 1, end: 1, merge: 1, coup: 1, rebel: 1, succ: 1, han: 1, colony: 1, peace: 1, disaster: 1, absurd: 1, culture: 1 };
+function news(k, head, body, x, y) { if (CHRON_K[k]) { const C = S.chron || (S.chron = []); C.push({ yr: S.year, s: S.season, k, head, x, y }); if (C.length > 800) C.splice(0, C.length - 800); } const snd = { war: 'horn', found: 'gong', fall: 'gong', beast: 'roar', god: 'chime', coup: 'gong', end: 'gong' }[k]; if (snd) sfx(snd, x, y); S.news.push({ id: ++S.nidc, yr: S.year, s: S.season, k, head, body, x, y }); if (S.news.length > 240) S.news.shift(); }
 function applyPolicy(f, key, val, by) {
   if (f.rank !== 3 || !f.pol || !POLS[key] || val < 0 || val >= POLS[key].length || f.pol[key] === val) return false;
   f.pol[key] = val; const [x, y] = capXY(f); const txt = POL_NAME[key] + ' ' + POLS[key][val];
