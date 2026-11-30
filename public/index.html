@@ -3092,7 +3092,7 @@ function drainSfx() {
   }
 }
 const st = { favs: [], beast: 'tiger', tool: 'select', speed: 1, radius: 6, sel: null, hover: null, down: false, lastApply: 0, seed: 7 };
-let terrainCv = null, terrCv = null, terrVerDrawn = -1;
+let terrainCv = null, terrCv = null, terrVerDrawn = -1, terrainMips = [];
 
 // ---------- terrain painting ----------
 let TW = W * TK, TH = H * TK;
@@ -3149,7 +3149,16 @@ function renderTerrain() {
   oc.fillStyle = 'rgba(232,190,70,.75)';
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const i = y * W + x; if (T.hanD[i] !== Sim.HAN_R) continue; if ((x + y) % 2) continue; oc.fillRect(x * TK + 2, y * TK + 2, 3, 3); }
   terrainCv = off;
+  // 축소본(밉맵): 큰 지형 그림을 매 프레임 고품질로 줄여 그리면 느리다. 반씩 줄인 그림을 한 번만 만들어 두고 화면 크기에 맞는 것을 고른다.
+  terrainMips = [off];
+  for (let src = off; src.width > 400 && src.height > 400;) {
+    const m = document.createElement('canvas'); m.width = Math.ceil(src.width / 2); m.height = Math.ceil(src.height / 2);
+    const mc = m.getContext('2d'); mc.imageSmoothingEnabled = true; mc.imageSmoothingQuality = 'high'; mc.drawImage(src, 0, 0, m.width, m.height);
+    terrainMips.push(m); src = m;
+  }
 }
+// 지금 확대 배율에서 화면 픽셀보다 작아지지 않는 가장 작은 축소본
+function terrainFor(screenW) { let best = terrainMips[0] || terrainCv; for (const m of terrainMips) if (m.width >= screenW) best = m; return best; }
 function hslToRgb(h, s, l) { h /= 360; const a = s * Math.min(l, 1 - l); const f = n => { const k = (n + h * 12) % 12; return l - a * Math.max(-1, Math.min(k - 3, 9 - k, 1)); }; return [f(0) * 255, f(8) * 255, f(4) * 255]; }
 function renderTerritory() {
   const S = Sim.S; if (!terrCv) { terrCv = document.createElement('canvas'); terrCv.width = W; terrCv.height = H; }
@@ -3628,7 +3637,7 @@ function frame(now) {
   ctx.setTransform(view.dpr, 0, 0, view.dpr, 0, 0); ctx.fillStyle = '#123650'; ctx.fillRect(0, 0, view.cw, view.ch);
   ctx.setTransform(view.dpr * view.s, 0, 0, view.dpr * view.s, view.dpr * view.x, view.dpr * view.y);
   ctx.imageSmoothingEnabled = !!cfg.smooth; ctx.imageSmoothingQuality = cfg.smooth ? 'high' : 'low';
-  ctx.drawImage(terrainCv, 0, 0, CW, CH); if (cfg.terr) ctx.drawImage(terrCv, 0, 0, CW, CH);
+  ctx.drawImage(terrainFor(CW * view.s * view.dpr), 0, 0, CW, CH); if (cfg.terr) ctx.drawImage(terrCv, 0, 0, CW, CH);
   const sea = S.season;
   if (!cfg.tint) {} else if (S.weather.drought > 0.3) { ctx.fillStyle = 'rgba(190,120,40,' + 0.2 * S.weather.drought + ')'; ctx.fillRect(-6000, -6000, 14000, 14000); }
   else if (S.weather.mult > 1.3) { ctx.fillStyle = 'rgba(120,220,120,0.07)'; ctx.fillRect(-6000, -6000, 14000, 14000); }
@@ -3639,14 +3648,28 @@ function frame(now) {
   const vis = (x, y, m) => x > vx0 - m && x < vx1 + m && y > vy0 - m && y < vy1 + m;
   const fcol = SEASON_FARM[sea]; ctx.globalAlpha = 0.9;
   const dry = S.weather.drought > 0.5;
-  for (const s of S.sets.values()) { if (!vis(s.x, s.y, 10)) continue; ctx.fillStyle = dry ? '#b49a5a' : fcol; const n = Math.min(26, s.farm.length); for (let k = 0; k < n; k++) { const i = s.farm[k]; ctx.fillRect((i % W) * K + 1, ((i / W) | 0) * K + 1, K - 2, K - 2); } }
+  // 논밭: 칸마다 따로 칠하지 않고 한 경로에 모아 한 번에 칠한다 (그리기 명령 수천 번 → 1번)
+  ctx.fillStyle = dry ? '#b49a5a' : fcol; ctx.beginPath();
+  for (const s of S.sets.values()) { if (!vis(s.x, s.y, 10)) continue; const n = Math.min(26, s.farm.length); for (let k = 0; k < n; k++) { const i = s.farm[k]; ctx.rect((i % W) * K + 1, ((i / W) | 0) * K + 1, K - 2, K - 2); } }
+  ctx.fill();
   ctx.globalAlpha = 1;
+  // 길: 같은 모양끼리 한 경로로 묶어 긋고, 오가는 수레는 나라 색깔별로 모아 칠한다
+  const roadOk = [], roadCut = [];
   for (const r of S.roads || []) {
     if (r.dead) continue; const A = S.sets.get(r.a), B = S.sets.get(r.b); if (!A || !B) continue; if (!vis(A.x, A.y, 2) && !vis(B.x, B.y, 2) && !vis((A.x + B.x) / 2, (A.y + B.y) / 2, 20)) continue;
-    ctx.beginPath(); ctx.moveTo(A.x * K, A.y * K); ctx.lineTo(B.x * K, B.y * K);
-    ctx.setLineDash(r.cut ? [3, 4] : [7, 4]); ctx.lineWidth = r.cut ? 2 : 1.6; ctx.strokeStyle = r.cut ? 'rgba(224,85,58,.95)' : 'rgba(236,222,176,.72)'; ctx.stroke(); ctx.setLineDash([]);
-    if (r.cut) { const mx = (A.x + B.x) / 2 * K, my = (A.y + B.y) / 2 * K; ctx.strokeStyle = '#e0553a'; ctx.lineWidth = 2.4; ctx.beginPath(); ctx.moveTo(mx - 4, my - 4); ctx.lineTo(mx + 4, my + 4); ctx.moveTo(mx + 4, my - 4); ctx.lineTo(mx - 4, my + 4); ctx.stroke(); }
-    else { const rf = S.facs.get(r.fid); const p = (t * 0.07 + r.ph) % 1; const wx = (A.x + (B.x - A.x) * p) * K, wy = (A.y + (B.y - A.y) * p) * K; ctx.fillStyle = rf ? rf.color : '#fff'; ctx.strokeStyle = '#15110d'; ctx.lineWidth = 0.8; ctx.fillRect(wx - 2, wy - 1.5, 4, 3); ctx.strokeRect(wx - 2, wy - 1.5, 4, 3); }
+    (r.cut ? roadCut : roadOk).push([r, A, B]);
+  }
+  if (roadOk.length) { ctx.beginPath(); for (const [, A, B] of roadOk) { ctx.moveTo(A.x * K, A.y * K); ctx.lineTo(B.x * K, B.y * K); } ctx.setLineDash([7, 4]); ctx.lineWidth = 1.6; ctx.strokeStyle = 'rgba(236,222,176,.72)'; ctx.stroke(); }
+  if (roadCut.length) {
+    ctx.beginPath(); for (const [, A, B] of roadCut) { ctx.moveTo(A.x * K, A.y * K); ctx.lineTo(B.x * K, B.y * K); } ctx.setLineDash([3, 4]); ctx.lineWidth = 2; ctx.strokeStyle = 'rgba(224,85,58,.95)'; ctx.stroke(); ctx.setLineDash([]);
+    ctx.beginPath(); for (const [, A, B] of roadCut) { const mx = (A.x + B.x) / 2 * K, my = (A.y + B.y) / 2 * K; ctx.moveTo(mx - 4, my - 4); ctx.lineTo(mx + 4, my + 4); ctx.moveTo(mx + 4, my - 4); ctx.lineTo(mx - 4, my + 4); } ctx.strokeStyle = '#e0553a'; ctx.lineWidth = 2.4; ctx.stroke();
+  }
+  ctx.setLineDash([]);
+  if (roadOk.length) {
+    const byCol = new Map(), outline = new Path2D();
+    for (const [r, A, B] of roadOk) { const rf = S.facs.get(r.fid); const col = rf ? rf.color : '#fff'; const p = (t * 0.07 + r.ph) % 1; const wx = (A.x + (B.x - A.x) * p) * K - 2, wy = (A.y + (B.y - A.y) * p) * K - 1.5; let pth = byCol.get(col); if (!pth) byCol.set(col, pth = new Path2D()); pth.rect(wx, wy, 4, 3); outline.rect(wx, wy, 4, 3); }
+    for (const [col, pth] of byCol) { ctx.fillStyle = col; ctx.fill(pth); }
+    ctx.strokeStyle = '#15110d'; ctx.lineWidth = 0.8; ctx.stroke(outline);
   }
   { const hp = Sim.ll(127.35, 37.42); ctx.font = '700 12px "Gowun Batang",serif'; ctx.textAlign = 'center'; ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(40,30,5,.7)'; ctx.fillStyle = '#ffe59a'; const lf = S.facs.get(S.hanLord); const lab = '한강 유역 · 늘 풍년' + (lf ? ' · ' + lf.base : ''); ctx.strokeText(lab, hp[0] * K, hp[1] * K); ctx.fillText(lab, hp[0] * K, hp[1] * K); }
   if (cfg.labels > 0 && view.s > view.fit * 1.5 * ZS) {
@@ -3698,7 +3721,8 @@ const SIM_STEP = { 1: 1 / 30, 2: 1 / 30, 4: 0.1, 8: 0.1, 16: 0.18, 32: 0.25 };
 let rafHz = 60, lastDraw = 0, fpsN = 0, fpsT = 0, hzS = [];
 function tick(now) {
   if (now === undefined) now = performance.now();
-  const cap = cfg.fps, useTimer = cap === 0 || cap > rafHz + 5, minDt = cap ? 1000 / cap : 0;
+  // 모니터 주사율보다 자주 그려 봐야 화면에 보이지 않고 렉만 생긴다: 타이머 돌리기는 '무제한'일 때만
+  const cap = cfg.fps, useTimer = cap === 0, minDt = cap && cap < rafHz - 5 ? 1000 / cap : 0;
   if (now - lastDraw >= minDt - 1.5) { lastDraw = now; loop(now); fpsN++; }
   if (now - fpsT >= 1000) { if (cfg.showFps) $('fpsbox').textContent = Math.round(fpsN * 1000 / (now - fpsT)) + ' FPS'; fpsN = 0; fpsT = now; }
   if (useTimer) setTimeout(tick, 0); else requestAnimationFrame(tick);
