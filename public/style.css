@@ -268,3 +268,22 @@ html.fullmap #vp .zoom, html.fullmap #vp .fpsbox { right: 10px; }
 @keyframes bootbar { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
 @keyframes bootpulse { 0%, 100% { opacity: .75; transform: scale(1); } 50% { opacity: 1; transform: scale(1.06); } }
 @media (prefers-reduced-motion: reduce) { .boot-mark, .boot-bar i { animation: none; } .boot-bar i { transform: translateX(75%); } }
+
+/* 저장·불러오기 */
+.slots { list-style: none; margin: 12px 0 0; padding: 0; display: grid; gap: 8px; }
+.slots li { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--soft); }
+.slots .sl-info { flex: 1; min-width: 0; }
+.slots .sl-name { font-weight: 700; }
+.slots .sl-meta { font-size: 12.5px; color: var(--muted); overflow-wrap: anywhere; }
+.slots .sl-btns { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+.slots button { padding: 7px 12px; min-height: 36px; border: 1px solid var(--line); background: var(--panel); border-radius: 8px; }
+.slots button.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+.slots button:disabled { opacity: .45; }
+.autorow { display: flex; align-items: center; gap: 8px; margin-top: 12px; }
+.mfoot { flex-wrap: wrap; }
+.resume { position: absolute; left: 50%; top: 12px; transform: translateX(-50%); z-index: 6; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: center; max-width: calc(100% - 24px); padding: 8px 10px 8px 14px; border-radius: 10px; background: rgba(14,20,19,.92); color: #f2f6f4; font-size: 13.5px; box-shadow: 0 8px 24px rgba(0,0,0,.3); }
+.resume button { padding: 6px 12px; min-height: 34px; border-radius: 8px; border: 1px solid rgba(255,255,255,.25); background: transparent; color: inherit; }
+.resume button.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-weight: 700; }
+html.mobile .slots li { flex-direction: column; align-items: stretch; }
+html.mobile .slots .sl-btns { justify-content: stretch; }
+html.mobile .slots .sl-btns button { flex: 1; }

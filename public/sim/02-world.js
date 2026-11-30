@@ -149,7 +149,7 @@ function init(seed, preset, wseed) {
   setSeed(wseed == null ? Math.floor(Math.random() * 1e9) : wseed);
   S = { year: 0, season: 0, timer: 0, sets: new Map(), facs: new Map(), armies: [], humans: [], fx: [], zones: [], log: [], logSeq: 0, sidc: 0, fidc: 0, aidc: 0, used: new Set(), genUsed: new Set(), kingUsed: new Set(), news: [], nidc: 0, claim: new Int32Array(W * H).fill(-1), owner: new Int16Array(W * H).fill(-1), ownerSet: new Int32Array(W * H).fill(-1), _best: new Float32Array(W * H), byFac: new Map(), weather: { mode: 'natural', ev: null, drought: 0, mult: 1 }, hist: [], ver: 0 };
   S.wallG = new Int32Array(W * H).fill(-1); S.wallSeg = new Int32Array(W * H).fill(-1); S.wallHp = new Float32Array(W * H);
-  SEA.clear(); seaCells = 0; S.walls = new Map(); S.segs = new Map(); S.widc = 0; S.sgidc = 0; S.wallVer = 0; FF.cache.clear();
+  SEA.clear(); seaCells = 0; seaJobReset(); S.walls = new Map(); S.segs = new Map(); S.widc = 0; S.sgidc = 0; S.wallVer = 0; FF.cache.clear();
   { const B = newFaction('도적'); B.traits = []; B.bandit = true; B.color = '#2a2a2a'; B.hue = 0; B.ag = 1; B.culture = 'steppe'; S.bid = B.id; }
   S.ops = []; S.opidc = 0; S.opHist = []; S.razed = {};
   S.steles = []; S.stidc = 0; S.talUsed = new Set(); S.admUsed = new Set(); S.nbs = []; S.wrecks = []; S.absurd = []; S.sfx = []; S.ships = []; S.shidc = 0; S.beasts = []; S.bidc = 0; S.caravans = []; S.cidc = 0; S.clock = 0; S.tradeYear = 0; S.tradeLast = 0; S.goodVol = {};

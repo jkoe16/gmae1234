@@ -138,36 +138,61 @@ function sendReinforcements(f) {
 // 배가 적선을 쫓느라 목표가 바뀔 때마다 0.1~0.2초씩 끊겼다. 이제는 길을 묻는 배가 있는 곳까지만 훑고 멈추며,
 // 훑은 범위의 네모 칸만 1/8칸 단위 정수로 저장한다. 다른 배가 더 먼 곳에서 같은 목표를 물으면 그때 범위를 넓혀 다시 잰다.
 // (멈춘 시점까지 꺼낸 칸의 거리는 확정값이고, 배는 지금 칸보다 가까운 칸으로만 나아가므로 길은 예전과 같다)
-const SEA_FAR = 65535; let SEA_TMP = null, SEA_TOUCH = null;
+const SEA_FAR = 65535;
 // 바닷길 그림을 넉넉히 기억해 둔다 (90개일 때는 배가 늘면 같은 목적지를 자꾸 다시 계산했다). 메모리는 칸 수로 따로 묶는다.
 const SEA_MAX = 300, SEA_CELLS_MAX = 12e6; let seaCells = 0;
 function sval(F, j) { const x = j % W - F.x0, y = ((j / W) | 0) - F.y0; return (x >= 0 && y >= 0 && x < F.w && y < F.h) ? F.Q[y * F.w + x] : SEA_FAR; }
-function seaField(ti, ci) {
-  const key = ti; const e = SEA.get(key);
-  if (e && (e.full || sval(e, ci) < SEA_FAR)) return e;
-  if (FF.sbudget <= 0) return null; FF.sbudget--;
-  const N = W * H; if (!SEA_TMP) { SEA_TMP = new Float32Array(N).fill(1e9); SEA_TOUCH = new Int32Array(N); }
-  const D = SEA_TMP, TCH = SEA_TOUCH; let nt = 0; D[ti] = 0; TCH[nt++] = ti; let n = 0;
-  const push = (i, d) => { let k = n++; while (k > 0) { const p = (k - 1) >> 1; if (HP_D[p] <= d) break; HP_D[k] = HP_D[p]; HP_I[k] = HP_I[p]; k = p; } HP_D[k] = d; HP_I[k] = i; };
-  const pop = () => { const ri = HP_I[0]; n--; const ld = HP_D[n], li = HP_I[n]; let k = 0; for (;;) { let c = 2 * k + 1; if (c >= n) break; if (c + 1 < n && HP_D[c + 1] < HP_D[c]) c++; if (HP_D[c] >= ld) break; HP_D[k] = HP_D[c]; HP_I[k] = HP_I[c]; k = c; } HP_D[k] = ld; HP_I[k] = li; return ri; };
-  push(ti, 0);
-  const OC = T.ocean, SD = T.sdist, minLim = e ? e.lim : 0;
-  let stopAt = Infinity, x0 = W, y0 = H, x1 = -1, y1 = -1;
-  while (n > 0) {
-    const d = HP_D[0]; if (d > stopAt) break; const i = pop(); if (d > D[i]) continue;
-    const x = i % W, y = (i / W) | 0; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
-    if (i === ci) stopAt = Math.max(d + 2, minLim);
+// 먼 바닷길을 한 걸음에 다 재면(바다 수십만 칸) 한 번에 수십 ms가 걸려 화면이 뚝 끊겼다.
+// 그래서 바닷길 재기를 '일감' 하나로 두고, 걸음마다 정해진 칸 수(SEA_JOB_POPS)만큼만 이어서 잰다.
+// 다 잴 때까지 그 길을 묻는 배는 제자리에서 기다린다. 걸음마다 같은 양을 재므로 같은 씨앗·같은 속도면 결과도 같다.
+const SEA_JOB_POPS = 12000;
+let SJ = null, SJ_D = null, SJ_T = null, SJ_HD = null, SJ_HI = null;
+function seaJobStart(ti, ci, minLim) {
+  const N = W * H; if (!SJ_D) { SJ_D = new Float32Array(N).fill(1e9); SJ_T = new Int32Array(N); SJ_HD = new Float32Array(N); SJ_HI = new Int32Array(N); }
+  SJ = { ti, ci, minLim, n: 0, nt: 0, stopAt: Infinity, x0: W, y0: H, x1: -1, y1: -1 };
+  SJ_D[ti] = 0; SJ_T[SJ.nt++] = ti; seaJobPush(ti, 0);
+}
+function seaJobPush(i, d) {
+  if (SJ.n >= SJ_HD.length) { const nd = new Float32Array(SJ_HD.length * 2), ni = new Int32Array(SJ_HI.length * 2); nd.set(SJ_HD); ni.set(SJ_HI); SJ_HD = nd; SJ_HI = ni; }
+  const HD = SJ_HD, HI = SJ_HI; let k = SJ.n++; while (k > 0) { const p = (k - 1) >> 1; if (HD[p] <= d) break; HD[k] = HD[p]; HI[k] = HI[p]; k = p; } HD[k] = d; HI[k] = i;
+}
+// 일감을 pops칸만큼 이어서 잰다. 다 쟀으면 바닷길 그림을 만들어 기억해 두고 일감을 비운다
+function seaJobStep(pops) {
+  if (!SJ) return;
+  const J = SJ, D = SJ_D, TCH = SJ_T, HD = SJ_HD, HI = SJ_HI, OC = T.ocean, SD = T.sdist;
+  let done = false;
+  while (pops-- > 0) {
+    if (J.n <= 0) { done = true; break; }
+    const d = HD[0]; if (d > J.stopAt) { done = true; break; }
+    const i = HI[0]; J.n--; { const ld = HD[J.n], li = HI[J.n]; let k = 0; for (;;) { let c = 2 * k + 1; if (c >= J.n) break; if (c + 1 < J.n && HD[c + 1] < HD[c]) c++; if (HD[c] >= ld) break; HD[k] = HD[c]; HI[k] = HI[c]; k = c; } HD[k] = ld; HI[k] = li; }
+    if (d > D[i]) continue;
+    const x = i % W, y = (i / W) | 0; if (x < J.x0) J.x0 = x; if (x > J.x1) J.x1 = x; if (y < J.y0) J.y0 = y; if (y > J.y1) J.y1 = y;
+    if (i === J.ci) J.stopAt = Math.max(d + 2, J.minLim);
     const ec = SD[i] <= 1 ? 0.6 : 0;
-    for (let q = 0; q < 8; q++) { const dx = NBX[q], dy = NBY[q], jx = x + dx, jy = y + dy; if (jx < 0 || jy < 0 || jx >= W || jy >= H) continue; const j = jy * W + jx; if (!OC[j]) continue; if (dx && dy && (!OC[y * W + jx] || !OC[jy * W + x])) continue; const nd = d + NBC[q] + ec; if (nd < D[j]) { if (D[j] >= 1e9) TCH[nt++] = j; D[j] = nd; push(j, nd); } }
+    for (let q = 0; q < 8; q++) { const dx = NBX[q], dy = NBY[q], jx = x + dx, jy = y + dy; if (jx < 0 || jy < 0 || jx >= W || jy >= H) continue; const j = jy * W + jx; if (!OC[j]) continue; if (dx && dy && (!OC[y * W + jx] || !OC[jy * W + x])) continue; const nd = d + NBC[q] + ec; if (nd < D[j]) { if (D[j] >= 1e9) TCH[J.nt++] = j; D[j] = nd; seaJobPush(j, nd); } }
   }
-  const full = n === 0 || stopAt === Infinity, lim = full ? Infinity : stopAt;
-  const w = Math.max(1, x1 - x0 + 1), h = Math.max(1, y1 - y0 + 1), Q = new Uint16Array(w * h).fill(SEA_FAR);
-  for (let k = 0; k < nt; k++) { const i = TCH[k], v = D[i]; if (v <= lim && v < 8000) { const x = i % W - x0, y = ((i / W) | 0) - y0; if (x >= 0 && y >= 0 && x < w && y < h) Q[y * w + x] = Math.round(v * 8); } D[i] = 1e9; }
-  const F = { x0, y0, w, h, Q, lim, full };
+  if (!done) return;
+  const full = J.n === 0 || J.stopAt === Infinity, lim = full ? Infinity : J.stopAt;
+  const { x0, y0 } = J, w = Math.max(1, J.x1 - x0 + 1), h = Math.max(1, J.y1 - y0 + 1), Q = new Uint16Array(w * h).fill(SEA_FAR);
+  for (let k = 0; k < J.nt; k++) { const i = TCH[k], v = D[i]; if (v <= lim && v < 8000) { const x = i % W - x0, y = ((i / W) | 0) - y0; if (x >= 0 && y >= 0 && x < w && y < h) Q[y * w + x] = Math.round(v * 8); } D[i] = 1e9; }
+  const F = { x0, y0, w, h, Q, lim, full }, key = J.ti;
   const prev = SEA.get(key); if (prev) seaCells -= prev.Q.length;
   SEA.delete(key); SEA.set(key, F); seaCells += Q.length;
   while (SEA.size > SEA_MAX || (seaCells > SEA_CELLS_MAX && SEA.size > 1)) { const k0 = SEA.keys().next().value; seaCells -= SEA.get(k0).Q.length; SEA.delete(k0); }
-  return F;
+  SJ = null;
+}
+// 세계를 새로 만들거나 불러올 때 하던 일감을 버린다
+function seaJobReset() { if (SJ && SJ_D) for (let k = 0; k < SJ.nt; k++) SJ_D[SJ_T[k]] = 1e9; SJ = null; }
+function seaField(ti, ci) {
+  const key = ti; const e = SEA.get(key);
+  if (e && (e.full || sval(e, ci) < SEA_FAR)) return e;
+  // 하던 일감이 있으면 그것부터 끝낸다 (일감은 걸음마다 update에서 이어서 잰다)
+  if (SJ) return null;
+  if (FF.sbudget <= 0) return null; FF.sbudget--;
+  seaJobStart(ti, ci, e ? e.lim : 0);
+  // 가까운 바닷길은 대개 이 걸음 안에 끝난다
+  seaJobStep(SEA_JOB_POPS);
+  return SJ ? null : SEA.get(key);
 }
 function shipGo(sh, ti, v) {
   let ci = Math.floor(sh.y) * W + Math.floor(sh.x);

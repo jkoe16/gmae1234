@@ -890,7 +890,7 @@ function drawStaticLayer(S, vis, sea, sel, now) {
 function frame(now) {
   const S = Sim.S; if (!S) return;
   // 영토는 천천히 바뀌므로 다시 칠하기는 0.4초에 한 번이면 충분하다 (빠른 배속에서 철마다 칠하면 렉의 큰 원인이었다)
-  if (terrVerDrawn !== S.terrVer && (terrVerDrawn === -1 || now - terrDrawT > 400)) { renderTerritory(); terrDrawT = now; }
+  if (terrVerDrawn !== S.terrVer && (terrVerDrawn === -1 || now - terrDrawT > 400)) { const q0 = performance.now(); renderTerritory(); terrDrawT = now; PERF.cur.terr += performance.now() - q0; }
   const t = now / 1000;
   // 배경(지형 + 영토 색): 큰 그림을 화면 크기로 늘려 그리는 일이 한 프레임의 2/3를 차지했다.
   // 지도를 움직이지 않으면 배경은 그대로이니, 화면 크기 그림 하나에 그려 두고 그대로 붙인다. 움직일 때만 다시 그린다.
@@ -924,7 +924,7 @@ function frame(now) {
   const sel = st.sel;
   // 정적 층: 논밭·길·지명·성벽·고을·비석·도성 별처럼 잘 안 바뀌는 것은 지도 뒤쪽 캔버스에 그려 두고,
   // 지도를 움직이거나 내용이 바뀔 때만 다시 그린다 (예전엔 매 프레임 고을 수백 곳을 새로 그렸다)
-  drawStaticLayer(S, vis, sea, sel, now);
+  { const q0 = performance.now(); drawStaticLayer(S, vis, sea, sel, now); PERF.cur.stat += performance.now() - q0; }
   const roadOk = staticRoads;
   if (roadOk.length) {
     const byCol = new Map(), outline = new Path2D();
@@ -963,9 +963,12 @@ function frame(now) {
 
 // ---------- loop ----------
 let last = performance.now(), uiAcc = 0, simAcc = 0;
-const SIM_STEP = { 1: 1 / 30, 2: 1 / 30, 4: 0.1, 8: 0.1, 16: 0.18, 32: 0.25 };
+// 2배속은 1/15초 걸음: 1배속과 같은 1/30초 걸음이면 한 프레임에 두 번씩 돌아 계산이 두 배였다 (움직임은 똑같이 부드럽다)
+const SIM_STEP = { 1: 1 / 30, 2: 1 / 15, 4: 0.1, 8: 0.1, 16: 0.18, 32: 0.25 };
 let seasonMs = 8, stepMs = 1; // 걸음 한 번에 드는 시간 (평소·철 바뀔 때, 이동 평균)
 const SIM_BUDGET_MS = 14; // 한 프레임에 시뮬레이션이 쓰는 시간 상한 (ms). 나머지는 그리기 몫
+// 느린 기기에서 화면이 초당 25프레임 아래로 떨어지면 시뮬레이션 몫을 줄여 화면을 먼저 지킨다 (그만큼 배속이 덜 빨라진다)
+const SIM_BUDGET_LOW_MS = 6; let frameAvgMs = 16;
 let rafHz = 60, lastDraw = 0, fpsN = 0, fpsT = 0, hzS = [];
 function tick(now) {
   if (now === undefined) now = performance.now();
@@ -976,24 +979,37 @@ function tick(now) {
   if (useTimer) setTimeout(tick, 0); else requestAnimationFrame(tick);
 }
 function measureHz(cb) { let n = 0, t0 = 0; function f(t) { if (!t0) t0 = t; if (++n < 31) requestAnimationFrame(f); else { rafHz = Math.round(30000 / (t - t0)); cb(); } } requestAnimationFrame(f); }
+// 프레임마다 어디에 시간이 드는지 적어 두는 기록 (최근 600프레임). 렉을 찾을 때 콘솔에서 KWB_PERF.report()로 본다
+const PERF = { buf: [], cur: null, reset() { this.cur = { sim: 0, n: 0, season: false, frame: 0, terr: 0, stat: 0, panel: 0 }; },
+  push(now) { this.cur.t = now; this.buf.push(this.cur); if (this.buf.length > 600) this.buf.shift(); this.reset(); },
+  report() { const b = this.buf.slice(1); if (!b.length) return null; const dt = b.map((x, i) => x.t - this.buf[i].t), srt = dt.slice().sort((a, c) => a - c);
+    const avg = k => +(b.reduce((a, x) => a + x[k], 0) / b.length).toFixed(2), mx = k => +Math.max(...b.map(x => x[k])).toFixed(1);
+    return { frames: b.length, fps: +(1000 * b.length / (b[b.length - 1].t - this.buf[0].t)).toFixed(1), p50: +srt[srt.length >> 1].toFixed(1), p95: +srt[Math.floor(srt.length * 0.95)].toFixed(1), max: +srt[srt.length - 1].toFixed(1),
+      avg: { sim: avg('sim'), frame: avg('frame'), terr: avg('terr'), stat: avg('stat'), panel: avg('panel') }, max_: { sim: mx('sim'), frame: mx('frame'), terr: mx('terr'), stat: mx('stat'), panel: mx('panel') },
+      slow: b.map((x, i) => ({ dt: +dt[i].toFixed(0), sim: +x.sim.toFixed(0), n: x.n, season: x.season, frame: +x.frame.toFixed(0), terr: +x.terr.toFixed(0), stat: +x.stat.toFixed(0), panel: +x.panel.toFixed(0) })).filter(x => x.dt > 60).slice(-15) }; } };
+PERF.reset(); window.KWB_PERF = PERF;
 function loop(now) {
+  const lt0 = performance.now(); let nSteps = 0, hadSeason = false;
   const dtReal = Math.min(0.1, Math.max(0, (now - last) / 1000)); last = now;
+  frameAvgMs = frameAvgMs * 0.95 + Math.min(200, dtReal * 1000) * 0.05;
   // 고정 걸음: 같은 속도라면 화면 프레임과 상관없이 늘 같은 크기로 시간을 나눠 돌린다 (씨앗 재현용)
   // 한 프레임에 시뮬레이션이 쓸 수 있는 시간을 정해 둔다. 세계가 커져 계산이 밀리면, 화면을 멈춰 가며 따라잡지 않고
   // 밀린 시간을 버린다 (그만큼 실제 배속이 조금 느려지는 대신 화면이 끊기지 않는다). 걸음 크기는 그대로라 같은 씨앗의 결과는 같다.
   if (st.speed > 0) { Sim.frameBudget(st.speed >= 16 ? 1 : 3); const stp = SIM_STEP[st.speed] || 0.1; simAcc += Math.min(dtReal * st.speed * 2, 2.5);
-    const t0 = performance.now(), budget = SIM_BUDGET_MS; let n = 0;
+    const t0 = performance.now(), budget = frameAvgMs > 40 ? SIM_BUDGET_LOW_MS : SIM_BUDGET_MS; let n = 0;
     while (simAcc >= stp - 1e-9 && n < 40) {
       // 철이 바뀌는 걸음은 평소 걸음보다 훨씬 무겁다: 남은 예산으로 모자라면 다음 프레임으로 미룬다
       const SS = Sim.S, season = SS.timer + stp >= Sim.SEASON_LEN, el = performance.now() - t0;
       if (n > 0 && el + (season ? seasonMs : stepMs) > budget) break;
       const u0 = performance.now(); Sim.update(stp); const du = performance.now() - u0;
-      if (season) seasonMs = seasonMs * 0.8 + du * 0.2; else stepMs = stepMs * 0.9 + du * 0.1;
+      if (season) seasonMs = seasonMs * 0.8 + du * 0.2; else stepMs = stepMs * 0.9 + du * 0.1; nSteps++; if (season) hadSeason = true;
       simAcc -= stp; n++; if (performance.now() - t0 > budget) break; }
     if (simAcc > stp * 2) simAcc = stp * 2; }
-  frame(now);
+  const f0 = performance.now(); PERF.cur.sim = f0 - lt0; PERF.cur.n = nSteps; PERF.cur.season = hadSeason;
+  frame(now); const f1 = performance.now(); PERF.cur.frame = f1 - f0;
   drainSfx();
-  uiAcc += dtReal; if (uiAcc > 0.4) { uiAcc = 0; updatePanel(); }
+  uiAcc += dtReal; if (uiAcc > 0.4) { uiAcc = 0; updatePanel(); PERF.cur.panel = performance.now() - f1; }
+  PERF.push(now);
 }
 
 // ---------- panel ----------
@@ -1403,6 +1419,83 @@ window.addEventListener('keydown', e => { if (e.target.tagName === 'INPUT') retu
 $('seed-rand').addEventListener('click', () => { $('seed').value = Math.floor(Math.random() * 1000000000); toast('새 씨앗을 뽑았습니다. 시작 단추를 누르면 이 씨앗의 세계가 열립니다.'); });
 $('seed-copy').addEventListener('click', () => { const v = String(Sim.getSeed()); const done = () => toast('씨앗 ' + v + ' 을(를) 복사했습니다. 같은 씨앗을 넣고 시작하면 같은 세계가 됩니다.'); try { navigator.clipboard.writeText(v).then(done, () => toast('씨앗: ' + v)); } catch (e) { toast('씨앗: ' + v); } });
 $('seed').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); newWorld(st.preset || 'tribes'); } });
+// ---------- 저장·불러오기 ----------
+// 세계는 브라우저 저장소(IndexedDB)에 넣는다. 자동 저장 칸 하나와 직접 쓰는 칸 셋이 있다.
+const SLOTS = [['auto', '자동 저장'], ['s1', '저장 1'], ['s2', '저장 2'], ['s3', '저장 3']];
+let saving = false, autoOn = true, lastAuto = performance.now();
+try { autoOn = localStorage.getItem('kwb-autosave') !== '0'; } catch (e) {}
+function worldMeta() {
+  const S = Sim.S, t = Sim.totals(); let top = null;
+  for (const f of S.facs.values()) if (!f.bandit && (!top || f.pop > top.pop)) top = f;
+  return { year: S.year, season: S.season, seed: Sim.getSeed(), preset: st.preset || 'tribes', facs: t.facs, pop: Math.round(t.pop), sets: t.sets, top: top ? Sim.facName(top) : '' };
+}
+function metaText(m) {
+  if (!m) return '';
+  const d = new Date(m.t), two = n => String(n).padStart(2, '0');
+  return '태초 ' + m.year + '년 ' + SEASONS[m.season] + ' · 세력 ' + m.facs + ' · 인구 ' + (m.pop || 0).toLocaleString('ko-KR') + (m.top ? ' · 으뜸 ' + m.top : '') + ' · ' + (d.getMonth() + 1) + '/' + d.getDate() + ' ' + two(d.getHours()) + ':' + two(d.getMinutes()) + ' 저장';
+}
+async function saveTo(slot, quiet) {
+  if (saving || !Sim.S) return false; saving = true;
+  try { const rec = await KWSave.pack(Sim.exportState(), worldMeta()); await KWSave.put(slot, rec); if (!quiet) toast((SLOTS.find(x => x[0] === slot) || [, slot])[1] + '에 저장했습니다.'); return true; }
+  catch (e) { if (!quiet) toast('저장하지 못했습니다: ' + (e && e.message || e)); console.warn('저장 실패', e); return false; }
+  finally { saving = false; }
+}
+function afterLoad() {
+  st.sel = null; simAcc = 0; const m = worldMeta(); st.preset = m.preset; $('seed').value = m.seed;
+  try { history.replaceState(null, '', '#seed=' + m.seed + (m.preset === 'empty' ? '&empty' : '')); } catch (e) {}
+  terrVerDrawn = -1; logSeqShown = -1; newsShown = 0; logKey = ''; $('news').innerHTML = ''; bgKey = ''; stKeyV = ''; updatePanel();
+}
+async function loadRec(rec, label) {
+  try { const o = await KWSave.unpack(rec); Sim.importState(o); if (rec.meta && rec.meta.preset) st.preset = rec.meta.preset; afterLoad(); toast((label ? label + '을(를) ' : '세계를 ') + '불러왔습니다. 태초 ' + Sim.S.year + '년 ' + SEASONS[Sim.S.season]); return true; }
+  catch (e) { toast('불러오지 못했습니다: ' + (e && e.message || e)); console.warn('불러오기 실패', e); return false; }
+}
+async function loadFrom(slot) { let rec; try { rec = await KWSave.get(slot); } catch (e) { toast('저장소를 열 수 없습니다.'); return false; } if (!rec) { toast('그 칸은 비어 있습니다.'); return false; } return loadRec(rec, (SLOTS.find(x => x[0] === slot) || [, slot])[1]); }
+async function renderSlots() {
+  let L = {}; try { L = await KWSave.list(); } catch (e) { $('slot-list').innerHTML = '<li class="muted">이 브라우저에서는 저장소를 쓸 수 없습니다 (사생활 보호 모드일 수 있습니다). 파일로 내려받기는 됩니다.</li>'; return; }
+  $('slot-list').innerHTML = SLOTS.map(([k, name]) => { const r = L[k], m = r && r.meta;
+    return '<li><div class="sl-info"><div class="sl-name">' + name + '</div><div class="sl-meta">' + (m ? metaText(m).replace(/</g, '&lt;') : '비어 있음') + '</div></div><div class="sl-btns">'
+      + (k === 'auto' ? '' : '<button type="button" data-sv="' + k + '">' + (m ? '덮어쓰기' : '저장') + '</button>')
+      + '<button type="button" class="primary" data-ld="' + k + '"' + (m ? '' : ' disabled') + '>불러오기</button>'
+      + (m ? '<button type="button" data-del="' + k + '" aria-label="' + name + ' 지우기">지우기</button>' : '') + '</div></li>'; }).join('');
+  $('autosave').checked = autoOn;
+}
+function openSaves() { $('saves').hidden = false; renderSlots(); $('close-saves').focus(); }
+function closeSaves() { $('saves').hidden = true; $('open-save').focus(); }
+$('open-save').addEventListener('click', openSaves);
+$('close-saves').addEventListener('click', closeSaves);
+$('saves').addEventListener('click', async e => {
+  if (e.target === $('saves')) { closeSaves(); return; }
+  const b = e.target.closest('button'); if (!b) return;
+  if (b.dataset.sv) { b.disabled = true; await saveTo(b.dataset.sv); renderSlots(); }
+  else if (b.dataset.ld) { b.disabled = true; if (await loadFrom(b.dataset.ld)) closeSaves(); else b.disabled = false; }
+  else if (b.dataset.del) { const k = b.dataset.del; if (b.dataset.sure) { try { await KWSave.del(k); } catch (er) {} renderSlots(); } else { b.dataset.sure = '1'; b.textContent = '정말 지우기'; } }
+});
+window.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('saves').hidden) closeSaves(); });
+$('autosave').addEventListener('change', () => { autoOn = $('autosave').checked; try { localStorage.setItem('kwb-autosave', autoOn ? '1' : '0'); } catch (e) {} toast(autoOn ? '자동 저장을 켰습니다.' : '자동 저장을 껐습니다.'); });
+$('save-export').addEventListener('click', async () => {
+  try { const rec = await KWSave.pack(Sim.exportState(), worldMeta()); const a = document.createElement('a'); a.href = URL.createObjectURL(rec.data); a.download = '한반도월드박스-태초' + Sim.S.year + '년-씨앗' + Sim.getSeed() + '.kwb'; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 2000); toast('파일로 내려받았습니다.'); }
+  catch (e) { toast('내려받지 못했습니다: ' + (e && e.message || e)); }
+});
+$('save-import-btn').addEventListener('click', () => $('save-import').click());
+$('save-import').addEventListener('change', async () => { const f = $('save-import').files[0]; $('save-import').value = ''; if (!f) return; if (await loadRec({ data: f }, f.name.replace(/\.kwb$/, ''))) closeSaves(); });
+// 자동 저장: 3분마다(세계가 흐르고 있을 때), 멈춤을 눌렀을 때, 창을 닫거나 다른 앱으로 넘어갈 때.
+// 저장 한 번에 수십 ms가 들어 화면이 살짝 멈추므로 너무 자주 하지 않는다
+const AUTO_MS = 180000;
+setInterval(() => { if (autoOn && st.speed > 0 && Sim.S && Sim.S.year > 0 && performance.now() - lastAuto > AUTO_MS) { lastAuto = performance.now(); saveTo('auto', true); } }, 5000);
+document.querySelectorAll('[data-speed="0"]').forEach(b => b.addEventListener('click', () => { if (autoOn && Sim.S && Sim.S.year > 0 && performance.now() - lastAuto > 3000) { lastAuto = performance.now(); saveTo('auto', true); } }));
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden' && autoOn && Sim.S && Sim.S.year > 0) { lastAuto = performance.now(); saveTo('auto', true); } });
+// 처음 열 때 자동 저장이 있으면 이어하기를 권한다
+async function offerResume() {
+  let rec; try { rec = await KWSave.get('auto'); } catch (e) { return; }
+  if (!rec || !rec.meta || !(rec.meta.year > 0)) return;
+  $('resume-msg').textContent = '지난 세계가 저장되어 있습니다 (태초 ' + rec.meta.year + '년 ' + SEASONS[rec.meta.season] + (rec.meta.top ? ', 으뜸 ' + rec.meta.top : '') + ').';
+  $('resume').hidden = false;
+  const hide = () => { $('resume').hidden = true; };
+  $('resume-go').onclick = async () => { hide(); await loadRec(rec, '지난 세계'); };
+  $('resume-x').onclick = hide;
+  setTimeout(hide, 30000);
+}
+window.KWB = { saveTo, loadFrom, loadRec, renderSlots };
 // 시작: 지형 만들기(2초 남짓)가 화면을 멈추게 하므로, 로딩 화면을 먼저 그린 뒤 단계마다 한 번씩 숨을 돌리며 진행한다
 // (탭이 뒤에 있으면 requestAnimationFrame이 멈추므로 짧은 타이머로도 넘어가게 한다)
 function bootStep(msg, fn) { return new Promise(res => { $('boot-msg').textContent = msg; let done = false; const go = () => { if (done) return; done = true; setTimeout(() => { fn(); res(); }, 0); }; requestAnimationFrame(go); setTimeout(go, 80); }); }
@@ -1412,6 +1505,7 @@ async function boot() {
   await bootStep('지도를 칠하는 중…', () => { renderTerrain(); setTool('select'); resize(); });
   await bootStep('부족들이 자리를 잡는 중…', () => { measureHz(() => { last = performance.now(); tick(performance.now()); }); });
   const b = $('boot'); b.classList.add('done'); setTimeout(() => b.remove(), 400);
+  offerResume();
 }
 $('fpsbox').hidden = !cfg.showFps;
 $('open-set').addEventListener('click', openSettings);
