@@ -1,0 +1,6 @@
+{
+  "appId": "io.github.jkoe16.koreaworldbox",
+  "appName": "한반도 월드박스",
+  "webDir": "www",
+  "android": { "backgroundColor": "#0f2a3a" }
+}

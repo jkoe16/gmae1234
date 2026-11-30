@@ -1,0 +1,10 @@
+{
+  "name": "korea-worldbox-android",
+  "private": true,
+  "description": "한반도 월드박스를 안드로이드 앱(APK)으로 감싸는 껍데기. GitHub Actions(.github/workflows/apk.yml)가 쓴다.",
+  "dependencies": {
+    "@capacitor/android": "6.2.0",
+    "@capacitor/cli": "6.2.0",
+    "@capacitor/core": "6.2.0"
+  }
+}

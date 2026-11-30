@@ -1618,7 +1618,7 @@ const ACH = [
   ['mytop', '으뜸가는 나라', '내 나라가 인구 1위가 되었다 (세력 5곳 이상일 때)', S => { const f = S.myFid != null && S.facs.get(S.myFid); if (!f) return false; let n = 0, top = true; for (const o of S.facs.values()) if (!o.bandit) { n++; if ((o.pop || 0) > (f.pop || 0)) top = false; } return top && n >= 5; }],
   ['myfall', '흥망성쇠', '내 나라가 무너지는 것을 지켜보았다', S => (S.myLost || 0) > 0],
   ['saved', '역사를 기록하다', '세계를 직접 저장했다', () => achSaved],
-  ['installed', '내 손 안의 세계', '앱으로 설치해서 열었다', () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true]
+  ['installed', '내 손 안의 세계', '앱으로 설치해서 열었다', () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true || !!window.Capacitor]
 ];
 let achGot = {}, achSaved = false; try { achGot = JSON.parse(localStorage.getItem('kwb-ach') || '{}') || {}; } catch (e) {}
 function checkAch() {
@@ -1637,21 +1637,23 @@ let installEvt = window.__bip || null;
 if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
   window.addEventListener('load', () => { navigator.serviceWorker.register('sw.js').catch(e => console.warn('서비스 워커 등록 실패', e)); });
 }
-const isStandalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+const isStandalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true || !!window.Capacitor; // Capacitor = 안드로이드 APK 안
 if (isStandalone()) $('install-app').hidden = true; // 이미 앱으로 열었으면 단추가 필요 없다
 window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; window.__bip = e; });
 window.addEventListener('appinstalled', () => { installEvt = null; $('install-app').hidden = true; $('inst').hidden = true; toast('설치했습니다. 이제 인터넷 없이도 켤 수 있습니다.'); });
 // 브라우저가 바로 설치 창을 띄울 수 있으면 띄우고, 아니면 이 기기·브라우저에 맞는 설치 방법을 보여 준다
+const APK_URL = 'https://github.com/jkoe16/gmae1234/releases/download/android/korea-worldbox.apk';
 function installHelp() {
   const ua = navigator.userAgent, ios = /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
   const android = /Android/.test(ua), samsung = /SamsungBrowser/.test(ua), edge = /Edg\//.test(ua), firefox = /Firefox|FxiOS/.test(ua), chrome = /Chrome|CriOS/.test(ua) && !edge && !samsung;
   const kakao = /KAKAOTALK|NAVER|Instagram|FBAN|FBAV|Line\//.test(ua);
+  const APK = '앱 파일(APK)로 받고 싶으면 <a href="' + APK_URL + '" rel="noopener">여기서 APK 받기</a>를 누르고, 받은 파일을 열어 설치하세요. 처음 한 번은 <b>출처를 알 수 없는 앱 설치</b>를 허용해야 합니다.';
   let steps;
   if (kakao) steps = ['지금은 앱 안의 브라우저(카카오톡·네이버 등)로 열려 있어 설치할 수 없습니다.', '오른쪽 위 ⋮ 또는 공유 단추에서 <b>다른 브라우저로 열기</b>(사파리·크롬)를 누른 뒤, 거기서 다시 📲 설치를 눌러 주세요.'];
   else if (ios) steps = ['<b>사파리</b>로 열어 주세요 (다른 브라우저라면 공유 단추 → 사파리로 열기).', '아래(아이패드는 위)의 <b>공유 단추</b> <span aria-hidden="true">⬆︎</span> 를 누릅니다.', '목록을 내려 <b>홈 화면에 추가</b>를 누르고, 오른쪽 위 <b>추가</b>를 누릅니다.'];
-  else if (samsung) steps = ['아래 <b>≡ 메뉴</b>를 누릅니다.', '<b>현재 페이지 추가</b> → <b>홈 화면</b>을 누릅니다.'];
+  else if (samsung) steps = ['아래 <b>≡ 메뉴</b>를 누릅니다.', '<b>현재 페이지 추가</b> → <b>홈 화면</b>을 누릅니다.', APK];
   else if (android && firefox) steps = ['오른쪽 위 <b>⋮ 메뉴</b>를 누릅니다.', '<b>설치</b> 또는 <b>홈 화면에 추가</b>를 누릅니다.'];
-  else if (android) steps = ['오른쪽 위 <b>⋮ 메뉴</b>를 누릅니다.', '<b>앱 설치</b> 또는 <b>홈 화면에 추가</b>를 누릅니다.', '메뉴에 없으면 페이지를 한 번 새로고침한 뒤 다시 📲 설치를 눌러 주세요.'];
+  else if (android) steps = ['오른쪽 위 <b>⋮ 메뉴</b>를 누릅니다.', '<b>앱 설치</b> 또는 <b>홈 화면에 추가</b>를 누릅니다.', '메뉴에 없으면 페이지를 한 번 새로고침한 뒤 다시 📲 설치를 눌러 주세요.', APK];
   else if (firefox) steps = ['파이어폭스(PC)는 앱 설치를 지원하지 않습니다.', '<b>크롬</b>이나 <b>엣지</b>로 이 주소를 열면 설치할 수 있습니다. 설치하지 않아도 한 번 열어 둔 뒤에는 인터넷 없이 다시 열 수 있습니다.'];
   else if (edge) steps = ['주소창 오른쪽의 <b>앱 설치 아이콘</b>(네모에 +)을 누르거나,', '오른쪽 위 <b>… 메뉴</b> → <b>앱</b> → <b>이 사이트를 앱으로 설치</b>를 누릅니다.'];
   else if (chrome) steps = ['주소창 오른쪽의 <b>설치 아이콘</b>(모니터에 ↓)을 누르거나,', '오른쪽 위 <b>⋮ 메뉴</b> → <b>전송, 저장, 공유</b> → <b>페이지를 앱으로 설치</b>(또는 <b>앱 설치</b>)를 누릅니다.', '메뉴에 없으면 이미 설치되어 있을 수 있습니다. 바탕화면이나 앱 목록에서 <b>월드박스</b>를 찾아보세요.'];
