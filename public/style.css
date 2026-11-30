@@ -295,7 +295,7 @@ html.mobile header > div:last-child { display: contents !important; }
 html.mobile .date { margin-left: auto; }
 html.mobile .newbar { flex-basis: 100%; }
 html.mobile #new-toggle { display: inline-block; }
-html.mobile:not(.newbar-open) .newbar > :not(#new-toggle):not(#open-save):not(#open-set) { display: none; }
+html.mobile:not(.newbar-open) .newbar > :not(#new-toggle):not(#open-save):not(#open-set):not(#open-hist) { display: none; }
 html.mobile.newbar-open #new-toggle { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
 html.mobile .newbar button, html.mobile .seedbox input { min-height: 40px; }
 html.mobile .newbar button { padding: 6px 12px; font-size: 13px; }
@@ -305,7 +305,7 @@ html.mobile .np .x { width: 34px; height: 34px; top: -4px; right: -4px; font-siz
 html.mobile .np:nth-child(n+2) { display: none; }
 html.mobile .tool { min-height: 52px; }
 html.mobile .speed .chip { min-height: 40px; }
-html.mobile #new-toggle, html.mobile #open-save, html.mobile #open-set, html.mobile #install-app { order: -1; }
+html.mobile #new-toggle, html.mobile #open-save, html.mobile #open-set, html.mobile #install-app, html.mobile #open-hist { order: -1; }
 html.mobile:not(.newbar-open) .newbar > #install-app:not([hidden]) { display: inline-block; }
 .slots button.primary:disabled { background: var(--panel); color: var(--muted); border-color: var(--line); opacity: .7; }
 
