@@ -4,8 +4,13 @@
 
 | 파일 | 내용 |
 |---|---|
-| `index.html` | 최신판 (v2.4) |
+| `public/index.html` | 최신판 (v2.4) 화면 뼈대. 아래 세 파일을 불러온다 |
+| `public/style.css` | 화면 모양 |
+| `public/sim.js` | 시뮬레이션 (지형·고을·경제·전쟁·해군·작전) |
+| `public/ui.js` | 지도 그리기·상황판·조작 |
 | `original.html` | 처음 원본 |
+
+`public/index.html`을 브라우저로 바로 열거나, `npm start`로 서버를 띄워 볼 수 있습니다.
 
 ## v2.4: 로딩 화면·밸런스 점검·바다 줄이기
 
