@@ -3,6 +3,7 @@
   "short_name": "월드박스",
   "description": "부족이 모여 마을이 되고, 연맹을 거쳐 왕국이 되는 한반도 문명 시뮬레이션",
   "lang": "ko",
+  "id": "./",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

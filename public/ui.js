@@ -14,8 +14,12 @@ function clampView() {
 }
 function resetView() { view.s = view.fit * 2.5 * ZS; const c = Sim.ll(127.2, 37.6); view.x = view.cw / 2 - c[0] * K * view.s; view.y = view.ch / 2 - c[1] * K * view.s; clampView(); }
 let IS_MOBILE = false, curTab = 'status';
-function mobileTab(t) { if (t) curTab = t; if (t === 'sel' && !IS_MOBILE && document.documentElement.classList.contains('drawer-off') && !document.fullscreenElement && !document.documentElement.classList.contains('fullmap')) document.documentElement.classList.remove('drawer-off'); document.querySelectorAll('#mtabs [data-mt]').forEach(b => b.setAttribute('aria-pressed', b.dataset.mt === curTab ? 'true' : 'false')); document.querySelectorAll('.side > .card').forEach(c => c.classList.toggle('on', c.dataset.pane === curTab)); }
-function applyMobile() { const m = innerWidth <= 900 || (matchMedia('(pointer: coarse)').matches && innerWidth < 1100); IS_MOBILE = m; document.documentElement.classList.toggle('mobile', m); mobileTab(); }
+let sheetOpen = false;
+// 휴대폰: 상황판은 아래에서 올라오는 판. 같은 탭을 다시 누르거나 ▾를 누르면 접힌다
+function setSheet(on) { sheetOpen = !!on; document.documentElement.classList.toggle('sheet-open', sheetOpen); const x = $('sheet-x'); if (x) x.hidden = !sheetOpen; }
+function fitMap() { if (!IS_MOBILE) { document.documentElement.style.removeProperty('--mapH'); return; } const vp = document.getElementById('vp'), tabs = document.getElementById('mtabs'); if (!vp) return; const top = vp.getBoundingClientRect().top + scrollY, bar = tabs ? tabs.offsetHeight + 14 : 64; document.documentElement.style.setProperty('--mapH', Math.max(320, Math.round(innerHeight - top - bar - 8)) + 'px'); }
+function mobileTab(t, tap) { if (IS_MOBILE && t) { if (tap && t === curTab && sheetOpen) setSheet(false); else setSheet(true); } if (t) curTab = t; if (t === 'sel' && !IS_MOBILE && document.documentElement.classList.contains('drawer-off') && !document.fullscreenElement && !document.documentElement.classList.contains('fullmap')) document.documentElement.classList.remove('drawer-off'); document.querySelectorAll('#mtabs [data-mt]').forEach(b => b.setAttribute('aria-pressed', b.dataset.mt === curTab ? 'true' : 'false')); document.querySelectorAll('.side > .card').forEach(c => c.classList.toggle('on', c.dataset.pane === curTab)); }
+function applyMobile() { const m = innerWidth <= 900 || (matchMedia('(pointer: coarse)').matches && innerWidth < 1100); IS_MOBILE = m; document.documentElement.classList.toggle('mobile', m); if (!m) setSheet(false); mobileTab(); requestAnimationFrame(fitMap); }
 // 프레임 지키기: 화면이 버거우면 그리는 해상도를 자동으로 낮췄다가, 여유가 생기면 다시 올린다 (dynScale 0.5~1)
 let dynScale = 1;
 function resize(force) {
@@ -1423,7 +1427,8 @@ $('sel-body').addEventListener('pointerdown', e => {
 document.querySelectorAll('[data-tab]').forEach(b => b.addEventListener('click', () => { st.tab = b.dataset.tab; document.querySelectorAll('[data-tab]').forEach(x => x.setAttribute('aria-pressed', x === b ? 'true' : 'false')); logKey = ''; updatePanel(); }));
 renderCats();
 $('news-cats').addEventListener('click', e => { const b = e.target.closest('[data-cat]'); if (!b) return; const c = b.dataset.cat; if (newsOn.has(c)) newsOn.delete(c); else newsOn.add(c); try { localStorage.setItem('wbx-news-cats', JSON.stringify([...newsOn])); } catch (er) {} renderCats(); logKey = ''; updatePanel(); });
-document.querySelectorAll('#mtabs [data-mt]').forEach(b => b.addEventListener('click', () => mobileTab(b.dataset.mt)));
+document.querySelectorAll('#mtabs [data-mt]').forEach(b => b.addEventListener('click', () => mobileTab(b.dataset.mt, true)));
+$('sheet-x').addEventListener('click', () => setSheet(false));
 $('log').addEventListener('click', e => { const li = e.target.closest('[data-nid]'); if (!li) return; const n = Sim.S.news.find(x => x.id === +li.dataset.nid); if (n) focusAt(n.x, n.y); });
 function readSeed() { const v = String($('seed').value || '').trim(); if (/^\d+$/.test(v)) return Number(v) % 1000000000; let h = 0; for (const ch of v) h = (Math.imul(h, 31) + ch.charCodeAt(0)) >>> 0; return v ? h % 1000000000 : Math.floor(Math.random() * 1000000000); }
 function newWorld(preset) { st.sel = null; const ws = readSeed(); $('seed').value = ws; simAcc = 0; Sim.init(st.seed, preset, ws); st.preset = preset; try { history.replaceState(null, '', '#seed=' + ws + (preset === 'empty' ? '&empty' : '')); } catch (e) {} terrVerDrawn = -1; logSeqShown = -1; newsShown = 0; logKey = ''; $('news').innerHTML = ''; updatePanel(); }
@@ -1477,9 +1482,9 @@ async function renderSlots() {
 function openSaves() { $('saves').hidden = false; renderSlots(); $('close-saves').focus(); }
 function closeSaves() { $('saves').hidden = true; $('open-save').focus(); }
 $('open-save').addEventListener('click', openSaves);
-$('new-toggle').addEventListener('click', () => { const on = document.documentElement.classList.toggle('newbar-open'); $('new-toggle').setAttribute('aria-expanded', on ? 'true' : 'false'); });
+$('new-toggle').addEventListener('click', () => { const on = document.documentElement.classList.toggle('newbar-open'); $('new-toggle').setAttribute('aria-expanded', on ? 'true' : 'false'); requestAnimationFrame(fitMap); });
 // 새 세계를 연 뒤에는 휴대폰에서 메뉴를 다시 접는다
-['new-tribes', 'new-empty'].forEach(id => $(id).addEventListener('click', () => { document.documentElement.classList.remove('newbar-open'); $('new-toggle').setAttribute('aria-expanded', 'false'); }));
+['new-tribes', 'new-empty'].forEach(id => $(id).addEventListener('click', () => { document.documentElement.classList.remove('newbar-open'); requestAnimationFrame(fitMap); $('new-toggle').setAttribute('aria-expanded', 'false'); }));
 $('close-saves').addEventListener('click', closeSaves);
 $('saves').addEventListener('click', async e => {
   if (e.target === $('saves')) { closeSaves(); return; }
@@ -1628,13 +1633,13 @@ function renderAch() {
 let achAcc = 0;
 // ---------- 앱으로 설치 (인터넷 없이도 켜짐) ----------
 // 서비스 워커가 게임 파일을 기기에 넣어 둔다. 크롬·엣지·삼성 인터넷은 '📲 설치' 단추가 뜨고, 아이폰은 공유 → 홈 화면에 추가.
-let installEvt = null;
+let installEvt = window.__bip || null;
 if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
   window.addEventListener('load', () => { navigator.serviceWorker.register('sw.js').catch(e => console.warn('서비스 워커 등록 실패', e)); });
 }
 const isStandalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
 if (isStandalone()) $('install-app').hidden = true; // 이미 앱으로 열었으면 단추가 필요 없다
-window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; });
+window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; window.__bip = e; });
 window.addEventListener('appinstalled', () => { installEvt = null; $('install-app').hidden = true; $('inst').hidden = true; toast('설치했습니다. 이제 인터넷 없이도 켤 수 있습니다.'); });
 // 브라우저가 바로 설치 창을 띄울 수 있으면 띄우고, 아니면 이 기기·브라우저에 맞는 설치 방법을 보여 준다
 function installHelp() {
@@ -1656,7 +1661,7 @@ function installHelp() {
   $('inst').hidden = false; $('inst-ok').focus();
 }
 $('install-app').addEventListener('click', async () => {
-  if (installEvt) { const ev = installEvt; installEvt = null; ev.prompt(); try { const r = await ev.userChoice; if (r && r.outcome === 'accepted') return; } catch (e) {} return; }
+  if (installEvt) { const ev = installEvt; installEvt = null; window.__bip = null; ev.prompt(); try { const r = await ev.userChoice; if (r && r.outcome === 'accepted') return; } catch (e) {} return; }
   if (isStandalone()) { toast('이미 앱으로 열려 있습니다.'); return; }
   installHelp();
 });
