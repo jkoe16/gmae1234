@@ -1096,7 +1096,7 @@ function updatePanel() {
 }
 function setsOf(f) { return [...Sim.S.sets.values()].filter(o => o.fid === f.id); }
 // ---------- 작전계획 표시 ----------
-const OP_STAGE = { muster: '집결 중', assault: '총공격', load: '승선·집결', cross: '바다 건너는 중', land: '상륙·교두보', sail: '항해 중' };
+const OP_STAGE = { muster: '집결 중', assault: '총공격', regroup: '재정비 · 다음 목표 고르는 중', load: '승선·집결', cross: '바다 건너는 중', land: '상륙·교두보', sail: '항해 중' };
 const OP_ROLE = { main: '본대', feint: '양동군 (이웃 고을을 쳐서 원군을 묶음)', cut: '별동대 (보급로 차단)' };
 const OP_RES = { success: ['성공', 'ok'], fail: ['실패', 'bad'], cancel: ['중지', ''], void: ['목표 소멸', ''] };
 function esc(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;'); }
@@ -1108,7 +1108,7 @@ function opRow(op, a) {
 function opLi(op) {
   const S = Sim.S, f = S.facs.get(op.fid); const r = op.done ? OP_RES[op.res] || ['끝', ''] : null;
   const tgt = op.kind === 'colony' ? op.tname : (S.facs.get(op.tfid) ? S.facs.get(op.tfid).base + '의 ' : '') + op.tname;
-  return '<li data-opx="' + op.tx.toFixed(1) + ',' + op.ty.toFixed(1) + '" data-opf="' + op.fid + '"><span class="opp ' + (r ? r[1] : '') + '">' + (r ? r[0] : (op.kind === 'colony' ? OP_STAGE[op.stage] : Math.round(op.pNow * 100) + '%')) + '</span>' + (f ? '<span class="sw" style="background:' + f.color + '"></span>' : '') + '<span class="opn">' + esc(op.name) + '</span> <span class="muted">' + Sim.OP_KIND[op.kind] + ' → ' + esc(tgt) + '</span><br><span class="muted small">' + (op.done ? op.yEnd + '년 · ' + esc(op.why || '') : (OP_STAGE[op.stage] || '') + ' · ' + (op.kind === 'colony' ? '개척민 ' + num(op.size) + '명' : (op.kind === 'amph' ? '상륙선 ' + op.n + '척' + (op.esc ? '·판옥선 ' + op.esc + '척' : '') : op.n + '개 군') + ' ' + num(op.size) + '명')) + '</span></li>';
+  return '<li data-opx="' + op.tx.toFixed(1) + ',' + op.ty.toFixed(1) + '" data-opf="' + op.fid + '"><span class="opp ' + (r ? r[1] : '') + '">' + (r ? r[0] : (op.kind === 'colony' ? OP_STAGE[op.stage] : Math.round(op.pNow * 100) + '%')) + '</span>' + (f ? '<span class="sw" style="background:' + f.color + '"></span>' : '') + '<span class="opn">' + esc(op.name) + '</span> <span class="muted">' + Sim.OP_KIND[op.kind] + ' → ' + esc(tgt) + '</span><br><span class="muted small">' + (op.done ? op.yEnd + '년 · ' + esc(op.why || '') : (OP_STAGE[op.stage] || '') + (op.taken && op.taken.length ? ' · ' + op.taken.length + '곳 함락' : '') + ' · ' + (op.kind === 'colony' ? '개척민 ' + num(op.size) + '명' : (op.kind === 'amph' ? '상륙선 ' + op.n + '척' + (op.esc ? '·판옥선 ' + op.esc + '척' : '') : op.n + '개 군') + ' ' + num(op.size) + '명')) + '</span></li>';
 }
 function opListHTML(S) {
   const act = S.ops.slice().sort((p, q) => q.size - p.size).slice(0, 8), past = (S.opHist || []).slice(0, 6);

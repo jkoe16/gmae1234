@@ -31,18 +31,14 @@ function armyFrom(f, s, am, ag) {
 }
 function pickLead(arr) { let L = null, ls = -1; for (const a of arr) { const v = (a.cmd.king ? 5 : 0) + (a.cmd.skill || 1) + a.size * 0.002; if (v > ls) { ls = v; L = a; } } return L; }
 // --- 육상 합동 공격 작전 ---
-function planJointOp(f, sets, slots) {
-  if (f.rank < 2 || slots < 2 || !Object.keys(f.war).length) return 0;
-  if (opCount(f, 'joint') >= (f.rank === 3 && f.n >= 12 ? 2 : 1)) return 0;
-  const ag = aggr(f), am = armyMult(f);
-  if (rnd() > 0.3 + 0.4 * ag) return 0;
-  const srcs = []; for (const s of sets) if (s.cd <= 0 && !s.build) { const z = armyFrom(f, s, am, ag); if (z >= 10) srcs.push([s, z]); }
-  if (srcs.length < 2) return 0;
-  const R = 22 + 8 * f.rank; let best = null;
+// 목표 하나에 대해 가까운 출병 고을(srcs) 중 최대 perAxis곳을 골라 승산을 따진다
+function jointTarget(f, srcs, slots, perAxis, R, avoid) {
+  let best = null;
   for (const t of S.sets.values()) {
     if (!f.war[t.fid] || t.fid === f.id || opTargeted(t.id)) continue;
     if (!(t.castle || t.capital || t.pop >= 45 || t.han || t.port)) continue;
-    const near = srcs.filter(([s]) => s.comp === t.comp && dist(s, t) <= R).sort((p, q) => (q[1] / (dist(q[0], t) + 8)) - (p[1] / (dist(p[0], t) + 8))).slice(0, Math.min(4, slots));
+    if (avoid && avoid.some(o => dist(o, t) < 7)) continue; // 다른 축과 같은 성을 노리지 않는다
+    const near = srcs.filter(([s]) => s.comp === t.comp && dist(s, t) <= R).sort((p, q) => (q[1] / (dist(q[0], t) + 8)) - (p[1] / (dist(p[0], t) + 8))).slice(0, Math.min(perAxis, slots));
     if (near.length < 2) continue;
     const D = defend(t) * 1.05 + defSupport(t);
     const single = winP(planPow(f, near[0][1]), D);
@@ -55,11 +51,46 @@ function planJointOp(f, sets, slots) {
     const sc = p * val / (near.reduce((x, [s]) => x + dist(s, t), 0) / near.length + 10);
     if (!best || sc > best.sc) best = { t, near, p, E, D, sc, sec };
   }
-  if (!best) return 0;
-  if (best.p < clamp(0.62 - 0.28 * ag, 0.38, 0.6)) return 0; // 승산이 낮으면 작전을 미룬다
-  const t = best.t; const tf = S.facs.get(t.fid);
-  const op = newOp(f, 'joint', t, { p: best.p, pNow: best.p, E: best.E, D: best.D, sec: best.sec });
-  const used = [];
+  return best;
+}
+// 큰 왕국은 한 번에 여러 축으로 나눠 여러 성을 동시에 친다 (대공세). 축마다 하나의 작전이 되고 같은 이름(제1축·제2축…)을 쓴다.
+function planJointOp(f, sets, slots) {
+  if (f.rank < 2 || slots < 2 || !Object.keys(f.war).length) return 0;
+  const big = f.rank === 3 && f.n >= 10, maxOps = big ? 3 : (f.rank === 3 ? 2 : 1);
+  if (opCount(f, 'joint') >= maxOps) return 0;
+  const ag = aggr(f), am = armyMult(f);
+  if (rnd() > 0.3 + 0.4 * ag) return 0;
+  const srcs = []; for (const s of sets) if (s.cd <= 0 && !s.build) { const z = armyFrom(f, s, am, ag); if (z >= 10) srcs.push([s, z]); }
+  if (srcs.length < 2) return 0;
+  const R = 22 + 8 * f.rank, perAxis = f.rank === 3 ? 6 : 4, need = clamp(0.62 - 0.28 * ag, 0.38, 0.6);
+  const ops = [], targets = [], usedSrc = new Set(); let total = 0, base = null;
+  while (slots - total >= 2 && opCount(f, 'joint') < maxOps) {
+    const avail = srcs.filter(([s]) => !usedSrc.has(s.id)); if (avail.length < 2) break;
+    const best = jointTarget(f, avail, slots - total, perAxis, R, targets);
+    if (!best || best.p < need + (ops.length ? 0.05 : 0)) break; // 승산이 낮으면 작전을 미룬다 (둘째 축부터는 조금 더 깐깐하게)
+    const t = best.t; if (!base) base = opName('joint');
+    const op = newOp(f, 'joint', t, { p: best.p, pNow: best.p, E: best.E, D: best.D, sec: best.sec, name: ops.length ? base + ' 제' + (ops.length + 1) + '축' : base, camp: base, phase: 1, taken: [] });
+    if (ops.length === 1) ops[0].name = base + ' 제1축';
+    total += launchJoint(f, sets, op, best);
+    for (const [s] of best.near) usedSrc.add(s.id);
+    ops.push(op); targets.push(t);
+    if (!big) break;
+  }
+  if (!ops.length) return 0;
+  for (const op of ops) {
+    const tf = S.facs.get(op.tfid);
+    const msg = f.base + '이(가) ' + op.name + '을(를) 세웠다. ' + (tf ? tf.base + '의 ' : '') + op.tname + '을(를) ' + op.n + '개 군 ' + Math.round(op.size) + '명으로 ' + op.sec + '방향에서 협공한다. 총사령관 ' + op.leadName + ', 예상 성공률 ' + Math.round(op.p * 100) + '%' + (op.feintT ? ' · 양동군이 ' + op.feintT + '을(를) 견제' : '') + (op.cutOn ? ' · 별동대가 보급로를 끊음' : '') + '. 성을 떨어뜨리면 재정비해 다음 성으로 진격한다.';
+    opLog(op, msg, 'war');
+  }
+  if (ops.length >= 2) {
+    const tot = ops.reduce((x, o) => x + o.size, 0);
+    news('op', base + ' 대공세 · ' + ops.length + '축 동시 공격', f.base + '이(가) ' + Math.round(tot) + '명을 ' + ops.length + '갈래로 나눠 ' + ops.map(o => o.tname).join('·') + '을(를) 한꺼번에 친다. 축마다 성을 떨어뜨리면 재정비해 다음 성으로 밀고 들어간다.', ops[0].tx, ops[0].ty);
+  } else if (ops[0].size >= 40 || f.rank === 3) news('op', ops[0].name + ' 개시 · ' + ops[0].tname, ops[0].notes[ops[0].notes.length - 1].msg, ops[0].tx, ops[0].ty);
+  return total;
+}
+// 작전 하나에 군대를 내보낸다: 본대는 방향별 집결지로, 군이 셋 이상이면 양동군, 운이 닿으면 보급로를 끊을 별동대
+function launchJoint(f, sets, op, best) {
+  const t = best.t, used = [];
   for (const [s, size] of best.near) {
     const sp = stagePoint(t, s, 6.5);
     launch(s, f, 'conquer', size, t); const a = S.armies[S.armies.length - 1];
@@ -68,18 +99,54 @@ function planJointOp(f, sets, slots) {
   }
   const L = pickLead(used); op.lead = L.id; op.leadName = L.cmd.title + ' ' + L.cmd.name;
   // 양동: 군이 셋 이상이면 가장 작은 군이 이웃 고을을 쳐서 적의 원군을 묶는다
-  let feintT = null;
   if (used.length >= 3 && rnd() < 0.55) {
     const fa = used.filter(x => x !== L).sort((p, q) => p.size - q.size)[0]; let f2 = null, fd = 1e9;
     for (const o of S.sets.values()) { if (o.fid !== t.fid || o.id === t.id || o.comp !== t.comp) continue; const d = dist(o, t); if (d < 16 && d < fd && defend(o) < fa.size * 1.6) { fd = d; f2 = o; } }
-    if (f2) { fa.opRole = 'feint'; fa.tid = f2.id; fa.kind = 'raid'; fa.rx = null; feintT = f2; op.feint = fa.id; }
+    if (f2) { fa.opRole = 'feint'; fa.tid = f2.id; fa.kind = 'raid'; fa.rx = null; op.feintT = setName(f2); op.feint = fa.id; }
   }
   // 별동대: 목표로 들어가는 보급로를 끊는다
   let cut = false; if (S.roads && rnd() < 0.6) { const before = S.armies.length; tryCutFor(f, sets, t); if (S.armies.length > before) { const c = S.armies[S.armies.length - 1]; c.op = op.id; c.opRole = 'cut'; cut = true; } }
+  op.cutOn = cut;
   const mains = used.filter(a => a.opRole === 'main'); op.n = mains.length; op.size = op.size0 = mains.reduce((x, a) => x + a.size, 0);
-  const msg = f.base + '이(가) ' + op.name + '을(를) 세웠다. ' + (tf ? tf.base + '의 ' : '') + op.tname + '을(를) ' + op.n + '개 군 ' + Math.round(op.size) + '명으로 ' + best.sec + '방향에서 협공한다. 총사령관 ' + op.leadName + ', 예상 성공률 ' + Math.round(op.p * 100) + '%' + (feintT ? ' · 양동군이 ' + setName(feintT) + '을(를) 견제' : '') + (cut ? ' · 별동대가 보급로를 끊음' : '') + '.';
-  opLog(op, msg, 'war'); if (op.size >= 40 || f.rank === 3) news('op', op.name + ' 개시 · ' + op.tname, msg, t.x, t.y);
   return used.length + (cut ? 1 : 0);
+}
+// --- 진격 이어가기: 성을 떨어뜨린 본대는 그 성에서 재정비한 뒤, 승산이 서면 가까운 다음 성으로 밀고 들어간다 ---
+const OP_PHASES = 4, REGROUP_T = 10;
+// 작전 본대가 목표를 차지했을 때 흩어지지 않고 그 자리에 모인다 (decideNext·행군에서 부른다)
+function opRegroupArmy(a) {
+  const op = opOf(a); if (!op || op.done || op.kind !== 'joint' || a.opRole !== 'main') return false;
+  a.state = 'muster'; a.rx = null; a.stuck = 0; return true;
+}
+function opBeginRegroup(op, F, t) {
+  op.taken = op.taken || []; op.taken.push(op.tname); op.stage = 'regroup'; op.tr = S.clock;
+  for (const a of S.armies) if (a.op === op.id && a.opRole === 'main' && (a.state === 'march' || a.state === 'siege' || a.state === 'hold' || a.state === 'muster')) { a.state = 'muster'; a.rx = null; a.stuck = 0; }
+  opLog(op, F.base + '의 ' + op.name + ': ' + op.tname + '을(를) 떨어뜨렸다. 본대가 성안에서 군량을 채우고 대오를 정비한다. (' + op.taken.length + '곳째)');
+}
+// 재정비가 끝나면 다음 목표를 고른다. 못 고르면 작전을 마친다.
+function opNextTarget(op, F, from) {
+  const main = opMain(op); if (!main.length) return false;
+  if ((op.phase || 1) >= OP_PHASES) return false;
+  const ag = aggr(F), mor = main.reduce((x, a) => x + a.morale, 0) / main.length, sup = main.reduce((x, a) => x + a.supply, 0) / main.length;
+  if (mor < 45 || sup < 35) return false; // 지치고 굶주린 군대는 더 밀고 나가지 않는다
+  let E = 0; for (const a of main) E += a.size * armyPow(a) * 1.15;
+  const R = 16 + 4 * F.rank; let best = null;
+  for (const t of S.sets.values()) {
+    if (!F.war[t.fid] || t.fid === F.id || t.comp !== from.comp || opTargeted(t.id)) continue;
+    const d = dist(from, t); if (d > R) continue;
+    const D = defend(t) * 1.05 + defSupport(t), p = winP(E * flankM(main.length, Math.min(main.length, 2)), D);
+    if (p < clamp(0.55 - 0.2 * ag, 0.4, 0.55)) continue;
+    const val = (t.pop * 2 + (t.castle ? 90 : 0) + (t.capital ? 120 : 0) + t.wealth * 0.3 + (t.port ? 40 : 0) + 20) * (t.han ? 2.5 : 1);
+    const sc = p * val / (d + 8);
+    if (!best || sc > best.sc) best = { t, p, D, sc };
+  }
+  if (!best) return false;
+  const t = best.t, tf = S.facs.get(t.fid);
+  Object.assign(op, { tid: t.id, tname: setName(t), tfid: t.fid, tx: t.x, ty: t.y, stage: 'muster', t0: S.clock, p: best.p, pNow: best.p, D: best.D, phase: (op.phase || 1) + 1, feint: null, feintT: null });
+  for (const a of main) { a.tid = t.id; a.kind = 'conquer'; a.state = 'march'; a.stuck = 0; const sp = stagePoint(t, a, 6.5); a.rx = sp ? sp[0] : null; a.ry = sp ? sp[1] : null; }
+  op.sec = sectorsOf(main.map(a => ({ x: a.rx != null ? a.rx : a.x, y: a.ry != null ? a.ry : a.y })), t);
+  const msg = F.base + '의 ' + op.name + ': 재정비를 마친 본대 ' + main.length + '개 군 ' + Math.round(main.reduce((x, a) => x + a.size, 0)) + '명이 ' + (tf ? tf.base + '의 ' : '') + op.tname + '(으)로 진격한다. (' + op.phase + '단계 · 승산 ' + Math.round(best.p * 100) + '%)';
+  opLog(op, msg); if (op.phase === 2 && (F.rank === 3 || main.length >= 3)) news('op', op.name + ', 다음 목표 ' + op.tname, msg, t.x, t.y);
+  return true;
 }
 // 작전 중인 군대는 아직 오는 아군이 있거나 총사령관이 있으면 마지막 돌격을 미룬다
 function opHold(a, t) {
@@ -248,11 +315,14 @@ function endOp(op, res, why) {
   for (const a of S.armies) if (a.op === op.id) { a.op = null; a.rx = null; if (res !== 'success' && (a.state === 'muster' || (a.state === 'march' && a.opRole !== 'cut'))) a.state = 'return'; else if (a.state === 'muster') a.state = 'march'; }
   for (const sh of S.ships) if (sh.op === op.id) { sh.op = null; sh.wp = null; if (sh.state === 'opwait' || sh.state === 'escort') sh.state = 'back'; if (res !== 'success' && sh.army && sh.state === 'sail') sh.state = 'back'; }
   const F = S.facs.get(op.fid);
+  // 진격 도중 멈춘 작전: 앞서 떨어뜨린 성이 있으면 성공으로 친다 (군대는 위에서 이미 물렸다)
+  const taken = op.taken || []; if (res === 'fail' && taken.length) { res = 'success'; op.res = res; op.why = (op.why ? op.why + ' · ' : '') + op.tname + ' 앞에서 멈춤'; }
   if (F) {
     F.opRec = F.opRec || { w: 0, l: 0 }; if (res === 'success') F.opRec.w++; else if (res === 'fail') F.opRec.l++;
     const head = op.name + (res === 'success' ? ' 성공' : res === 'fail' ? ' 실패' : ' 중지');
     let msg;
     if (op.kind === 'colony') msg = res === 'success' ? F.base + '의 ' + op.name + '이(가) 뜻을 이루었다. ' + op.tname + '이(가) 새 영토가 되었다.' : F.base + '의 ' + op.name + '이(가) 뜻을 이루지 못했다. (' + op.why + ')';
+    else if (res === 'success' && taken.length > 1) msg = F.base + '의 ' + op.name + '이(가) 성공했다. ' + taken.join(' → ') + '을(를) 차례로 떨어뜨렸다. (출병 ' + Math.round(op.size0) + '명 · ' + taken.length + '곳 함락' + (op.why ? ' · ' + op.why : '') + ')';
     else msg = res === 'success' ? F.base + '의 ' + op.name + '이(가) 성공했다. ' + op.tname + '이(가) 떨어졌다. (출병 ' + Math.round(op.size0) + '명 · 계획 때 승산 ' + Math.round(op.p * 100) + '%)' : F.base + '의 ' + op.name + '이(가) ' + (res === 'fail' ? '실패했다' : '중지되었다') + '. ' + op.tname + ' 공략을 거두었다. (' + op.why + ' · 계획 때 승산 ' + Math.round(op.p * 100) + '%)';
     op.notes.push({ y: S.year, s: S.season, msg }); log(msg, res === 'success' ? 'epic' : 'bad');
     if (res !== 'void' && (op.kind !== 'joint' || op.size0 >= 40 || F.rank === 3)) news(op.kind === 'colony' ? 'colony' : 'op', head, msg, op.tx, op.ty);
@@ -267,8 +337,13 @@ function opsStep(dt) {
     const F = S.facs.get(op.fid); if (!F) { endOp(op, 'fail', '나라가 사라짐'); continue; }
     if (op.kind === 'colony') { if (!S.ships.some(sh => sh.op === op.id && sh.colony && !sh.dead)) endOp(op, 'fail', '개척선을 잃음'); else if (S.clock - op.t0 > 120) endOp(op, 'fail', '항해가 너무 길어짐'); continue; }
     const t = S.sets.get(op.tid);
+    if (op.stage === 'regroup') { // 재정비: 떨어뜨린 성에서 쉬다가 다음 목표를 고른다
+      if (!opMain(op).length) { endOp(op, 'success', '본대가 흩어짐'); continue; }
+      if (S.clock - op.tr >= REGROUP_T && !opNextTarget(op, F, t || { x: op.tx, y: op.ty, comp: T.comp[Math.floor(op.ty) * W + Math.floor(op.tx)] })) endOp(op, 'success');
+      continue;
+    }
     if (!t) { if (S.razed[op.tid] === op.fid) endOp(op, 'success', '목표를 불태워 없앰'); else endOp(op, 'void', '목표가 사라짐'); continue; }
-    if (t.fid === op.fid) { endOp(op, 'success'); continue; }
+    if (t.fid === op.fid) { if (op.kind === 'joint') opBeginRegroup(op, F, t); else endOp(op, 'success'); continue; }
     if (t.fid !== op.tfid) { // 목표를 다른 나라가 먼저 차지했다
       const nf = S.facs.get(t.fid);
       if (F.war[t.fid] && nf) { op.tfid = t.fid; opLog(op, F.base + '의 ' + op.name + ': ' + nf.base + '이(가) 먼저 ' + op.tname + '을(를) 차지했지만, 그들과도 싸우는 중이라 공략을 이어 간다.'); }

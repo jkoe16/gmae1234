@@ -147,6 +147,7 @@ function banditHunts() {
 function decideNext(a) {
   const F = S.facs.get(a.fid); a.hidden = false;
   if (!F) { a.state = 'return'; return; }
+  if (opRegroupArmy(a)) return;
   if (F.bandit) { a.state = 'roam'; a.tid = -1; a.think = 0; return; }
   const c0 = T.comp[Math.floor(a.y) * W + Math.floor(a.x)];
   if (a.size >= 12 && a.morale > 50 && a.supply > 40 && rnd() < 0.55) {
@@ -188,7 +189,7 @@ function surrender(a, t, F) {
   rebuildByFac(); decideNext(a);
 }
 function aiWar() {
-  if (S.armies.length > 60) return;
+  if (S.armies.length > 75) return; // 대공세(여러 축)로 군대가 늘어 상한을 60에서 75로 올렸다
   banditHunts();
   for (const f of S.facs.values()) {
     if (f.bandit) continue;
@@ -397,7 +398,7 @@ function updateArmies(dt) {
     if (a.state === 'march' && a.kind === 'bandit') { a.state = 'roam'; continue; }
     if (a.state === 'march') {
       if (a.kind === 'cut' || a.kind === 'ambush') { if (Math.hypot(a.tx - a.x, a.ty - a.y) < 1.2) { a.state = 'hold'; a.hold = a.kind === 'ambush' ? 45 : 10; if (a.kind === 'ambush') a.hidden = true; continue; } if (!armyGo(a, a.tx, a.ty, spd) || a.stuck > 40) a.state = 'return'; continue; }
-      const t = S.sets.get(a.tid); if (!t || t.fid === a.fid) { a.state = 'return'; continue; }
+      const t = S.sets.get(a.tid); if (!t || t.fid === a.fid) { if (!(t && opRegroupArmy(a))) a.state = 'return'; continue; }
       if (a.kind === 'blockade' && dist(a, t) < 2.6) {
         a.state = 'blockade'; a.bT = 0; a.sT = 0;
         if (F0) { const msg = F0.base + '의 ' + a.cmd.title + ' ' + a.cmd.name + '이(가) ' + Math.round(a.size) + '명으로 ' + setName(t) + '을(를) 에워쌌다. 성을 치지 않고 식량이 떨어지기를 기다린다.'; log(msg, 'war'); if (t.castle || t.capital || t.pop >= 60) news('siege', setName(t) + ' 포위', msg, t.x, t.y); }
