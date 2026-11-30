@@ -1,6 +1,6 @@
 {
   "name": "korea-worldbox",
-  "version": "2.7.0",
+  "version": "2.8.0",
   "description": "한반도 월드박스 - 한반도 문명 시뮬레이션 게임",
   "main": "server.js",
   "scripts": {
