@@ -4,11 +4,24 @@
 
 | 파일 | 내용 |
 |---|---|
-| `public/index.html` | 최신판 (v2.4) 화면 뼈대. 아래 세 파일을 불러온다 |
+| `public/index.html` | 화면 뼈대. 아래 파일들을 차례로 불러온다 |
 | `public/style.css` | 화면 모양 |
-| `public/sim.js` | 시뮬레이션 (지형·고을·경제·전쟁·해군·작전) |
+| `public/sim/01-map.js` | 지도 범위·해안선·산·강·지명·지형 생성 |
+| `public/sim/02-world.js` | 세계 상태·고을/세력 만들기·영토·날씨 |
+| `public/sim/03-economy.js` | 고을 경제 (농사·인구·세금·성벽) |
+| `public/sim/04-factions.js` | 세력·체제·특성·정책·왕·외교·반란 |
+| `public/sim/05-war.js` | 장군·출정·도적·전투·군대 이동 |
+| `public/sim/06-ops.js` | 작전계획 (합동 공격·상륙 작전·개척 원정) |
+| `public/sim/07-trade.js` | 교역·도로·보급로 |
+| `public/sim/08-path.js` | 육상 길찾기 |
+| `public/sim/09-walls.js` | 장성 |
+| `public/sim/10-navy.js` | 해군·함대·증원·바닷길 |
+| `public/sim/11-beasts.js` | 요괴·떠돌이·신의 도구 |
+| `public/sim/12-main.js` | 철 진행·한 걸음, 화면에 내보내는 `Sim` |
 | `public/ui.js` | 지도 그리기·상황판·조작 |
 | `original.html` | 처음 원본 |
+
+`sim/` 파일들은 번호 순서대로 불러오며 같은 전역 범위를 함께 씁니다. 순서를 바꾸면 안 됩니다.
 
 `public/index.html`을 브라우저로 바로 열거나, `npm start`로 서버를 띄워 볼 수 있습니다.
 

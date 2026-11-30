@@ -1,0 +1,81 @@
+'use strict';
+// 한반도 월드박스 시뮬레이션 — 철 진행·한 걸음·밖으로 내보내기 (Sim)
+// sim/ 폴더의 파일들은 번호 순서대로 불러오며, 같은 전역 범위를 함께 쓴다 (index.html 참고).
+// ---------- main step ----------
+const ABSURD_JOB = ['농부', '어부', '대장장이', '엿장수', '나무꾼', '사냥꾼', '서당 훈장', '주막 주인', '소금 장수', '옹기장이', '머슴', '선비', '무당', '뱃사공', '떡장수'];
+const ABSURD = [
+  '감나무에서 홍시를 따다가 떨어져 죽었다.', '인절미를 급히 먹다 목이 막혀 죽었다.', '술에 취해 우물에 비친 달을 건지려다 빠져 죽었다.', '장날 소싸움 구경에 너무 바짝 다가갔다가 소에 받혀 죽었다.',
+  '지붕 위에서 박을 따다 미끄러져 죽었다.', '자기가 파 놓은 멧돼지 함정에 자기가 빠져 죽었다.', '호랑이를 잡겠다고 큰소리치고 산에 갔다가 멧돼지에게 쫓겨 절벽에서 떨어졌다.',
+  '씨름에서 이긴 기쁨에 펄쩍 뛰다 대들보에 머리를 박고 죽었다.', '도깨비 방망이를 찾겠다며 한겨울 밤새 산을 헤매다 얼어 죽었다.', '복어를 손질도 않고 끓여 먹었다가 죽었다.',
+  '벼락 맞은 대추나무를 구하겠다며 폭풍우 속에 나무에 올랐다가 정말로 벼락을 맞았다.', '엿장수 가위 소리에 놀라 뒷걸음질치다 개울에 빠져 죽었다.', '그네를 너무 높이 뛰다 담장 너머로 날아가 버렸다.',
+  '제삿밥을 몰래 먹다 들켜 도망치다 논두렁에서 굴러 죽었다.', '닭싸움 구경에 정신이 팔려 달려오는 수레를 못 보았다.', '겨울잠 자는 곰을 깨워 보겠다며 굴에 들어갔다가 나오지 못했다.',
+  '얼음판 위에서 팽이를 치다 얼음이 깨져 빠졌다.', '이웃과 누가 더 매운 고추를 먹나 내기를 하다 숨이 넘어갔다.', '연을 날리다 연줄에 감겨 언덕에서 굴러떨어졌다.',
+  '꿀을 훔치려다 벌떼에 쫓겨 연못에 뛰어들었는데 헤엄을 칠 줄 몰랐다.', '장승에게 절을 하다 넘어진 장승에 깔렸다.', '잔칫집에서 국수를 스무 그릇째 먹다 쓰러졌다.'
+];
+const ABSURD_KING = ['수라상의 인절미를 급히 드시다 목이 막혀 승하했다.', '토끼 사냥에서 토끼를 쫓다 말에서 떨어져 승하했다.', '대궐 연못의 큰 잉어를 손수 잡겠다며 뛰어들었다가 승하했다.', '신하들과 누가 술이 더 센지 내기하다 승하했다.', '용상에서 졸다 굴러떨어져 승하했다.', '불로초라며 바친 버섯을 드시고 승하했다.'];
+const ABSURD_P = 0.0000001; // 0.00001% · 백성·장군은 한 철마다, 왕은 한 해(4철)마다 굴린다
+const ABSURD_GEN = ['승전 잔치에서 술독에 빠져 죽었다.', '말 위에서 졸다 떨어져 죽었다.', '자기 깃발 장대에 걸려 넘어져 죽었다.', '적의 함정을 살펴보겠다며 직접 밟아 보다 빠져 죽었다.', '진중에서 장기를 두다 이긴 기쁨에 너무 웃다 숨이 넘어갔다.'];
+function absurdStep() {
+  let tp = 0; for (const s of S.sets.values()) tp += s.pop;
+  // 황당한 죽음: 한 사람당 한 철에 0.00001% (= 0.0000001)
+  let n = 0; const lam = tp * ABSURD_P; if (rnd() < lam) n = 1; if (rnd() < lam * lam / 2) n++;
+  for (let k = 0; k < n; k++) {
+    let r = rnd() * tp, s = null; for (const o of S.sets.values()) { r -= o.pop; if (r <= 0) { s = o; break; } } if (!s || s.pop < 2) continue;
+    s.pop -= 1; const who = pick(ABSURD_JOB) + ' ' + pick(SUR2) + pick(GIV2) + pick(GIV2); const how = pick(ABSURD);
+    const msg = setName(s) + '의 ' + who + '이(가) ' + how;
+    S.absurd.unshift({ y: S.year, msg }); if (S.absurd.length > 200) S.absurd.pop();
+    log(msg, 'info'); news('absurd', setName(s) + ', 어이없는 죽음', msg, s.x, s.y);
+  }
+  for (const f of S.facs.values()) for (const g of (f.gens || [])) if (!g.dead && !g.busy && rnd() < ABSURD_P) {
+    g.dead = true; f.gens = f.gens.filter(x => x !== g); const how = pick(ABSURD_GEN); const msg = f.base + '의 ' + g.title + ' ' + g.name + '이(가) ' + how;
+    S.absurd.unshift({ y: S.year, msg }); log(msg, 'info'); const [gx, gy] = capXY(f); news('absurd', g.title + ' ' + g.name + ', 허망한 최후', msg + ' 싸움터에서는 한 번도 지지 않았다는 이야기도 있다.', gx, gy); break;
+  }
+}
+function seasonStep() {
+  S.season = (S.season + 1) % 4; if (S.season === 0) S.year++;
+  weatherStep();
+  rebuildByFac();
+  for (const s of [...S.sets.values()]) if (S.sets.has(s.id)) econ(s);
+  rebuildByFac();
+  for (const f of [...S.facs.values()]) facStep(f);
+  wanderStep();
+  rebuildByFac();
+  aiWar();
+  if (S.season === 0) diplomacy();
+  rebuildByFac();
+  for (const f of [...S.facs.values()]) { if (!f.bandit && !setsOf(f).length) { if (f.rank >= 2 || f.founded < S.year - 20) log(f.base + ' ' + RANKS[f.rank] + '이(가) 역사 속으로 사라졌다.', 'bad');
+    if (f.king) endReign(f, '나라가 멸망함');
+    if (f.rank >= 2) news('end', f.base + ' ' + RANKS[f.rank] + ' 멸망', f.base + '의 마지막 거점이 무너져 ' + (S.year - f.founded) + '년의 역사가 막을 내렸다.'); facGone(f, null); S.facs.delete(f.id); } }
+  buildRoads();
+  territory();
+  wallStep();
+  tradeSpawn();
+  absurdStep();
+  if (S.season === 0) { talentStep(); talentYear(); }
+  if (S.season === 0) {
+    const hp = new Map(); for (const o of S.sets.values()) if (o.han) hp.set(o.fid, (hp.get(o.fid) || 0) + o.pop);
+    let lord = -1, lp = 0; for (const [fid, pp] of hp) if (pp > lp) { lp = pp; lord = fid; }
+    const lf = S.facs.get(lord);
+    if (lf && lord !== S.hanLord && lf.rank >= 1) { const old = S.facs.get(S.hanLord); const msg = Sim_facName(lf) + '이(가) ' + (old ? old.base + '을(를) 밀어내고 ' : '') + '한강 유역을 손에 넣었다. 늘 풍년이 드는 땅과 물길의 상권이 그들의 것이 되었다.'; log(msg, 'epic'); if (lf.rank >= 2 || old) news('han', lf.base + ', 한강 유역 차지', msg, ...(capXY(lf)[0] != null ? Sim_hanXY() : [null, null])); }
+    if (lf && lord !== S.hanLord) deed(lf, '한강 유역 차지');
+    S.hanLord = lord; S.hanPop = lp;
+    S.tradeLast = S.tradeYear; S.tradeYear = 0; S.goodVolLast = S.goodVol; S.goodVol = {};
+    for (const f of S.facs.values()) { if (f.exp) for (const k in f.exp) f.exp[k] *= 0.5; if (f.partners) for (const k in f.partners) { f.partners[k] *= 0.5; if (!S.facs.has(+k) || f.partners[k] < 1) delete f.partners[k]; } }
+  }
+  if (S.season === 0) { let tp = 0, gdp = 0; for (const s of S.sets.values()) { tp += s.pop; gdp += s.gdp; } S.hist.push({ y: S.year, pop: tp + S.humans.length, f: S.facs.size, gdp }); if (S.hist.length > 160) S.hist.shift(); }
+  S.ver++;
+}
+function update(dt) {
+  if (!S) return;
+  // 길찾기 예산은 한 걸음(update)마다 똑같이 채운다 → 프레임 속도와 상관없이 같은 결과
+  S.timer += dt; S.clock += dt; FF.budget = FF.per || 2; FF.sbudget = 1;
+  updateArmies(dt); updateCaravans(dt); updateBeasts(dt); updateShips(dt); navalBattleEnd(); opsStep(dt); updateHumans(dt); supplyStep(dt);
+  for (const e of S.fx) e.age += dt; S.fx = S.fx.filter(e => e.age < e.life);
+  while (S.timer >= SEASON_LEN) { S.timer -= SEASON_LEN; seasonStep(); }
+}
+function totals() { let p = 0, c = 0, ou = 0; for (const s of S.sets.values()) { p += s.pop; if (s.outpost) ou++; else if (s.castle) c++; } const ranks = [0, 0, 0, 0]; for (const f of S.facs.values()) if (!f.bandit) ranks[f.rank]++; let gdp = 0; for (const s of S.sets.values()) gdp += s.gdp; return { ships: S.ships.length, beasts: S.beasts.length, gdp, caravans: S.caravans.length, walls: S.walls.size, pop: p, wander: S.humans.length, sets: S.sets.size, castles: c, outposts: ou, facs: S.facs.size - 1, ranks, armies: S.armies.length }; }
+
+function frameBudget(n) { FF.per = n; }
+function getSeed() { return WSEED; }
+const Sim = { getSeed, OP_KIND, opOf, FTRAITS, GTRAITS, FT_MAX, FT_BASE, GT_MAX, GT_BASE, toggleTrait, toggleGTrait, ADM_RANKS, ADM_XP, VET_NAMES, VET_XP, CULTURES, TALENT_TYPES, GEO_LAKES, frameBudget, STYLES, SHIPS, GEN_RANKS, GEN_XP, SC, HAN_R, BEASTS, summonBeast, GOODS, equip, WALL_HP, godWall, godDismantle, TRAITS, POLS, POL_NAME, POL_FX, setPolicy, W, H, K: 8, SEASON_LEN, RANKS, SEASONS, GOV, init, update, summon, smite, addZone, setMode, setGov, totals, facName, setName, defend, get S() { return S; }, get T() { return T; }, ll, seasonStep };
+if (typeof module !== 'undefined') module.exports = Sim;
