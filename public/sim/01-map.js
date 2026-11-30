@@ -17,7 +17,10 @@ const GOV = {
 
 // 세계 씨앗: 같은 씨앗이면 같은 세계가 만들어진다 (init 때마다 다시 심는다)
 let rnd = Math.random, WSEED = 0;
-function setSeed(s) { WSEED = (Number(s) >>> 0); rnd = mulberry32((WSEED ^ 0x9E3779B9) >>> 0); for (let i = 0; i < 8; i++) rnd(); }
+// 세계 난수: mulberry32와 같은 수열이지만 상태(RNG_A)를 밖에 두어 저장·불러오기 때 그대로 이어 갈 수 있게 한다
+let RNG_A = 0;
+function rngNext() { let a = RNG_A = (RNG_A + 0x6D2B79F5) | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }
+function setSeed(s) { WSEED = (Number(s) >>> 0); RNG_A = ((WSEED ^ 0x9E3779B9) >>> 0) | 0; rnd = rngNext; for (let i = 0; i < 8; i++) rnd(); }
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const pick = a => a[Math.floor(rnd() * a.length)];
 // 섞기: sort(() => rnd() - 0.5)는 엔진이 비교 함수를 부르는 횟수가 들쭉날쭉해 씨앗 재현을 깨뜨린다

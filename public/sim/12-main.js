@@ -31,24 +31,28 @@ function absurdStep() {
     S.absurd.unshift({ y: S.year, msg }); log(msg, 'info'); const [gx, gy] = capXY(f); news('absurd', g.title + ' ' + g.name + ', 허망한 최후', msg + ' 싸움터에서는 한 번도 지지 않았다는 이야기도 있다.', gx, gy); break;
   }
 }
-function seasonStep() {
-  S.season = (S.season + 1) % 4; if (S.season === 0) S.year++;
-  weatherStep();
-  rebuildByFac();
-  for (const s of [...S.sets.values()]) if (S.sets.has(s.id)) econ(s);
-  mergeStep();
-  rebuildByFac();
-  for (const f of [...S.facs.values()]) facStep(f);
-  wanderStep();
-  rebuildByFac();
-  aiWar();
-  if (S.season === 0) diplomacy();
-  rebuildByFac();
-  for (const f of [...S.facs.values()]) { if (!f.bandit && !setsOf(f).length) { if (f.rank >= 2 || f.founded < S.year - 20) log(f.base + ' ' + RANKS[f.rank] + '이(가) 역사 속으로 사라졌다.', 'bad');
-    if (f.king) endReign(f, '나라가 멸망함');
-    if (f.rank >= 2) news('end', f.base + ' ' + RANKS[f.rank] + ' 멸망', f.base + '의 마지막 거점이 무너져 ' + (S.year - f.founded) + '년의 역사가 막을 내렸다.'); facGone(f, null); S.facs.delete(f.id); } }
-  buildRoads();
-  territory();
+// 철 바뀜은 일이 많아(고을 경제·합병·외교·영토…) 한 걸음에 몰아서 하면 세계가 커졌을 때 한 번에 수십 ms가 걸려
+// 빠른 배속에서 화면이 주기적으로 뚝뚝 끊겼다. 그래서 일을 여러 조각(SEASON_PHASES)으로 나눠, 철이 바뀐 걸음부터
+// 걸음마다 한 조각씩 처리한다. 조각 순서와 걸음 수는 늘 같으므로 같은 씨앗·같은 속도면 결과도 같다.
+let seasonSets = [];
+const SEASON_PHASES = [
+  () => { S.season = (S.season + 1) % 4; if (S.season === 0) S.year++;
+    weatherStep();
+    rebuildByFac();
+    seasonSets = [...S.sets.values()];
+    const half = Math.ceil(seasonSets.length / 2); for (let k = 0; k < half; k++) { const s = seasonSets[k]; if (S.sets.has(s.id)) econ(s); } },
+  () => { const half = Math.ceil(seasonSets.length / 2); for (let k = half; k < seasonSets.length; k++) { const s = seasonSets[k]; if (S.sets.has(s.id)) econ(s); } seasonSets = []; },
+  () => { mergeStep(); rebuildByFac(); },
+  () => { for (const f of [...S.facs.values()]) if (S.facs.has(f.id)) facStep(f); wanderStep(); rebuildByFac(); },
+  () => { aiWar(); },
+  () => { if (S.season === 0) diplomacy();
+    rebuildByFac();
+    for (const f of [...S.facs.values()]) { if (!f.bandit && !setsOf(f).length) { if (f.rank >= 2 || f.founded < S.year - 20) log(f.base + ' ' + RANKS[f.rank] + '이(가) 역사 속으로 사라졌다.', 'bad');
+      if (f.king) endReign(f, '나라가 멸망함');
+      if (f.rank >= 2) news('end', f.base + ' ' + RANKS[f.rank] + ' 멸망', f.base + '의 마지막 거점이 무너져 ' + (S.year - f.founded) + '년의 역사가 막을 내렸다.'); facGone(f, null); S.facs.delete(f.id); } } },
+  () => { buildRoads(); },
+  () => { territory(); },
+  () => {
   wallStep();
   tradeSpawn();
   absurdStep();
@@ -65,18 +69,40 @@ function seasonStep() {
   }
   if (S.season === 0) { let tp = 0, gdp = 0; for (const s of S.sets.values()) { tp += s.pop; gdp += s.gdp; } S.hist.push({ y: S.year, pop: tp + S.humans.length, f: S.facs.size, gdp }); if (S.hist.length > 160) S.hist.shift(); }
   S.ver++;
-}
+  }
+];
+// 남은 조각을 한 조각 처리한다. 남은 게 없으면 false
+function seasonPhase() { if (!(S.sphase > 0)) return false; SEASON_PHASES[S.sphase](); S.sphase = S.sphase + 1 < SEASON_PHASES.length ? S.sphase + 1 : 0; return true; }
+// 밀린 조각을 모두 끝낸다 (새 철이 오기 전, 저장하기 전)
+function flushSeason() { let g = 0; while (seasonPhase() && g++ < 50); }
+// 철 바뀜을 한꺼번에 처리한다 (예전 방식: 미리 돌리기·시험용)
+function seasonStep() { flushSeason(); SEASON_PHASES[0](); S.sphase = 1; flushSeason(); }
 function update(dt) {
   if (!S) return;
   // 길찾기 예산은 한 걸음(update)마다 똑같이 채운다 → 프레임 속도와 상관없이 같은 결과
   S.timer += dt; S.clock += dt; FF.budget = FF.per || 2; FF.sbudget = 1;
-  updateArmies(dt); updateCaravans(dt); updateBeasts(dt); updateShips(dt); navalBattleEnd(); opsStep(dt); updateHumans(dt); supplyStep(dt);
+  seaJobStep(SEA_JOB_POPS); updateArmies(dt); updateCaravans(dt); updateBeasts(dt); updateShips(dt); navalBattleEnd(); opsStep(dt); updateHumans(dt); supplyStep(dt);
   for (const e of S.fx) e.age += dt; S.fx = S.fx.filter(e => e.age < e.life);
-  while (S.timer >= SEASON_LEN) { S.timer -= SEASON_LEN; seasonStep(); }
+  // 지난 철의 남은 조각을 한 걸음에 하나씩 처리하고, 새 철이 오면 남은 것을 마저 끝낸 뒤 첫 조각을 처리한다
+  seasonPhase();
+  while (S.timer >= SEASON_LEN) { S.timer -= SEASON_LEN; flushSeason(); SEASON_PHASES[0](); S.sphase = 1; }
 }
 function totals() { let p = 0, c = 0, ou = 0; for (const s of S.sets.values()) { p += s.pop; if (s.outpost) ou++; else if (s.castle) c++; } const ranks = [0, 0, 0, 0]; for (const f of S.facs.values()) if (!f.bandit) ranks[f.rank]++; let gdp = 0; for (const s of S.sets.values()) gdp += s.gdp; return { ships: S.ships.length, beasts: S.beasts.length, gdp, caravans: S.caravans.length, walls: S.walls.size, pop: p, wander: S.humans.length, sets: S.sets.size, castles: c, outposts: ou, facs: S.facs.size - 1, ranks, armies: S.armies.length }; }
 
 function frameBudget(n) { FF.per = n; }
+// ---------- 저장·불러오기 ----------
+// 지형(T)은 씨앗으로 언제든 똑같이 다시 만들 수 있으므로 저장하지 않는다. 세계 상태(S)와 난수 상태만 담는다.
+function exportState() { return { v: 1, S, rng: RNG_A, wseed: WSEED, tseed: T.seed, seasonSets }; }
+function importState(o) {
+  if (!o || !o.S || !o.S.sets) throw new Error('세계 기록이 온전하지 않습니다');
+  if (!T || T.seed !== o.tseed) { T = genTerrain(o.tseed); T.seed = o.tseed; }
+  WSEED = o.wseed >>> 0; RNG_A = o.rng | 0; rnd = rngNext;
+  S = o.S; seasonSets = o.seasonSets || [];
+  // 길찾기 기억은 다시 만들면 된다
+  SEA.clear(); seaCells = 0; seaJobReset(); FF.cache.clear();
+  rebuildByFac(); S.ver = (S.ver || 0) + 1; S.terrVer = (S.terrVer || 0) + 1;
+  return S;
+}
 function getSeed() { return WSEED; }
-const Sim = { getSeed, OP_KIND, opOf, FTRAITS, GTRAITS, FT_MAX, FT_BASE, GT_MAX, GT_BASE, toggleTrait, toggleGTrait, ADM_RANKS, ADM_XP, VET_NAMES, VET_XP, CULTURES, TALENT_TYPES, GEO_LAKES, frameBudget, STYLES, SHIPS, GEN_RANKS, GEN_XP, SC, HAN_R, BEASTS, summonBeast, GOODS, equip, WALL_HP, godWall, godDismantle, TRAITS, POLS, POL_NAME, POL_FX, setPolicy, W, H, K: 8, SEASON_LEN, RANKS, SEASONS, GOV, init, update, summon, smite, addZone, setMode, setGov, totals, facName, setName, defend, get S() { return S; }, get T() { return T; }, ll, seasonStep };
+const Sim = { getSeed, OP_KIND, opOf, FTRAITS, GTRAITS, FT_MAX, FT_BASE, GT_MAX, GT_BASE, toggleTrait, toggleGTrait, ADM_RANKS, ADM_XP, VET_NAMES, VET_XP, CULTURES, TALENT_TYPES, GEO_LAKES, frameBudget, STYLES, SHIPS, GEN_RANKS, GEN_XP, SC, HAN_R, BEASTS, summonBeast, GOODS, equip, WALL_HP, godWall, godDismantle, TRAITS, POLS, POL_NAME, POL_FX, setPolicy, W, H, K: 8, SEASON_LEN, RANKS, SEASONS, GOV, init, update, summon, smite, addZone, setMode, setGov, totals, facName, setName, defend, get S() { return S; }, get T() { return T; }, ll, seasonStep, flushSeason, exportState, importState, get seasonBusy() { return !!(S && S.sphase > 0); } };
 if (typeof module !== 'undefined') module.exports = Sim;

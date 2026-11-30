@@ -19,7 +19,7 @@
     </div>
     <div style="display:flex;flex-direction:column;align-items:flex-end;gap:8px">
       <div class="date" id="date">태초 0년 · 봄</div>
-      <div class="newbar"><label class="seedbox" for="seed" title="같은 씨앗을 넣고 시작하면 언제든 같은 세계가 다시 만들어집니다">씨앗 <input id="seed" type="text" inputmode="numeric" autocomplete="off" spellcheck="false" maxlength="24" aria-describedby="seed-hint"></label><button id="seed-rand" type="button" title="새 씨앗 뽑기" aria-label="새 씨앗 뽑기">🎲</button><button id="seed-copy" type="button" title="지금 세계의 씨앗 복사" aria-label="지금 세계의 씨앗 복사">⧉</button><button id="new-tribes" type="button">부족으로 시작</button><button id="new-empty" type="button">빈 땅에서 시작</button><button id="open-set" type="button" aria-haspopup="dialog">⚙ 설정</button></div>
+      <div class="newbar" id="newbar"><label class="seedbox" for="seed" title="같은 씨앗을 넣고 시작하면 언제든 같은 세계가 다시 만들어집니다">씨앗 <input id="seed" type="text" inputmode="numeric" autocomplete="off" spellcheck="false" maxlength="24" aria-describedby="seed-hint"></label><button id="seed-rand" type="button" title="새 씨앗 뽑기" aria-label="새 씨앗 뽑기">🎲</button><button id="seed-copy" type="button" title="지금 세계의 씨앗 복사" aria-label="지금 세계의 씨앗 복사">⧉</button><button id="new-tribes" type="button">부족으로 시작</button><button id="new-empty" type="button">빈 땅에서 시작</button><button id="new-toggle" type="button" aria-expanded="false" aria-controls="newbar">🌏 새 세계</button><button id="open-save" type="button" aria-haspopup="dialog">💾 저장</button><button id="open-set" type="button" aria-haspopup="dialog">⚙ 설정</button></div>
     </div>
   </header>
   <div class="layout">
@@ -46,7 +46,7 @@
       <p class="hint" id="tool-tip"></p>
       <div id="beast-row" class="seg2" role="group" aria-label="요괴 고르기" hidden><button class="chip sm" type="button" data-beast="tiger" aria-pressed="true">호랑이</button><button class="chip sm" type="button" data-beast="jsb" aria-pressed="false">장산범</button><button class="chip sm" type="button" data-beast="dokkaebi" aria-pressed="false">도깨비</button><button class="chip sm" type="button" data-beast="gumiho" aria-pressed="false">구미호</button><button class="chip sm" type="button" data-beast="bulgasari" aria-pressed="false">불가사리</button></div>
       <div id="radius-row" hidden><label for="radius">범위</label><input id="radius" type="range" min="3" max="18" value="6"><span id="radius-val">6</span></div>
-      <div class="mapwrap" id="vp"><canvas id="map" aria-label="한반도 지도"></canvas><div class="news" id="news" aria-live="polite"></div><div class="zoom"><button id="zin" type="button" aria-label="확대">+</button><button id="zout" type="button" aria-label="축소">−</button><button id="zfit" type="button" aria-label="전체 보기">전체</button><button id="zfull" type="button" aria-label="지도만 전체 화면으로 보기" title="지도만 전체 화면 (F)">⛶</button><button id="zdraw" type="button" aria-label="상황판 접기·펴기" title="상황판 접기·펴기">☰</button></div><div class="fullhint">Esc·F: 나가기 · Space: 멈춤 · 1~7: 속도</div><div class="help">휠: 확대·축소 · 끌기: 이동 · 금빛 점선=한강 유역 · 점선 길=보급로 · 군대·성벽·요괴를 눌러 보기</div><div class="toast" id="toast" role="status"></div><div class="fpsbox" id="fpsbox" hidden></div></div>
+      <div class="mapwrap" id="vp"><canvas id="map" aria-label="한반도 지도"></canvas><div class="news" id="news" aria-live="polite"></div><div class="zoom"><button id="zin" type="button" aria-label="확대">+</button><button id="zout" type="button" aria-label="축소">−</button><button id="zfit" type="button" aria-label="전체 보기">전체</button><button id="zfull" type="button" aria-label="지도만 전체 화면으로 보기" title="지도만 전체 화면 (F)">⛶</button><button id="zdraw" type="button" aria-label="상황판 접기·펴기" title="상황판 접기·펴기">☰</button></div><div class="fullhint">Esc·F: 나가기 · Space: 멈춤 · 1~7: 속도</div><div class="help">휠: 확대·축소 · 끌기: 이동 · 금빛 점선=한강 유역 · 점선 길=보급로 · 군대·성벽·요괴를 눌러 보기</div><div class="resume" id="resume" hidden role="status"><span id="resume-msg"></span><button type="button" id="resume-go" class="primary">이어하기</button><button type="button" id="resume-x" aria-label="닫기">새로 시작</button></div><div class="toast" id="toast" role="status"></div><div class="fpsbox" id="fpsbox" hidden></div></div>
     </section>
     <aside class="side" aria-label="상황판">
       <div class="mtabs" id="mtabs" role="group" aria-label="상황판 보기"><button class="chip" type="button" data-mt="status">상황</button><button class="chip" type="button" data-mt="sel">선택</button><button class="chip" type="button" data-mt="fac">세력</button><button class="chip" type="button" data-mt="eco">경제</button><button class="chip" type="button" data-mt="log">연대기</button></div>
@@ -89,6 +89,15 @@
   <p class="muted small" style="margin:6px 0 0">배경음악은 가야금·대금·장구로 짠 국악풍 곡이 실시간으로 만들어집니다. 평화로울 땐 느린 평조 가락, 전쟁이 번지면 빠른 계면조 장단으로 바뀝니다. 화면을 한 번 누르면 소리가 시작됩니다.</p>
   <div class="mfoot"><button type="button" id="set-reset">기본값으로</button><button type="button" id="set-done" class="primary">닫기</button></div>
 </div></div>
+<div class="modal" id="saves" hidden><div class="mbox" role="dialog" aria-modal="true" aria-labelledby="saves-title">
+  <div class="mhead"><h2 id="saves-title">저장·불러오기</h2><button type="button" class="x" id="close-saves" aria-label="닫기">×</button></div>
+  <p class="muted small" style="margin:4px 0 0">세계는 이 브라우저 안에 저장되어 인터넷이 없어도 이어서 할 수 있습니다. 자동 저장은 3분마다, 멈춤을 누를 때, 창을 닫거나 다른 앱으로 넘어갈 때 됩니다.</p>
+  <ul class="slots" id="slot-list"></ul>
+  <label class="autorow" for="autosave"><input type="checkbox" id="autosave"> 자동 저장 켜기</label>
+  <h4>파일로 옮기기</h4>
+  <p class="muted small" style="margin:0">다른 기기나 다른 브라우저로 옮기려면 지금 세계를 파일로 내려받았다가 거기서 불러오세요.</p>
+  <div class="mfoot"><button type="button" id="save-export">지금 세계 파일로 내려받기</button><button type="button" id="save-import-btn">파일 불러오기</button><input type="file" id="save-import" accept=".kwb,application/octet-stream,application/gzip" hidden></div>
+</div></div>
 <div class="modal" id="kings" hidden><div class="mbox" role="dialog" aria-modal="true" aria-labelledby="kings-title">
   <div class="mhead"><h2 id="kings-title">왕조 연대기</h2><button type="button" class="x" id="close-kings" aria-label="닫기">×</button></div>
   <div id="kings-body"></div>
@@ -105,6 +114,7 @@
 <script src="sim/10-navy.js"></script>
 <script src="sim/11-beasts.js"></script>
 <script src="sim/12-main.js"></script>
+<script src="save.js"></script>
 <script src="ui.js"></script>
 
 </body></html>
