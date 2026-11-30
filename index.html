@@ -2188,29 +2188,43 @@ function nearestWalk(x, y) {
 // 그래서 지도 전체 크기 대신 그 창(253×253)만 저장한다: 지도가 넓어도 한 장 크기와 채우는 시간이 그대로다.
 const FF_R = 126, FF_W = FF_R * 2 + 1;
 function fval(F, j) { const x = j % W - F.x0, y = ((j / W) | 0) - F.y0; return (x >= 0 && y >= 0 && x < FF_W && y < FF_W) ? F.D[y * FF_W + x] : 1e9; }
-function computeField(ti, fid) {
+// ci(길을 묻는 부대의 칸)가 주어지면 그 칸을 꺼낸 뒤 조금 더 훑고 멈춘다. 멈춘 시점까지 꺼낸 칸만 확정값으로 남기고
+// 나머지는 비워 둔다(lim). 다른 부대가 더 먼 곳에서 물으면 그때 범위를 넓혀 다시 잰다. 부대는 늘 지금 칸보다 가까운 칸으로 가므로 길은 예전과 같다.
+function computeField(ti, fid, ci, minLim) {
   const D = (FF.pool.pop() || new Float32Array(FF_W * FF_W)).fill(1e9); let n = 0;
   const x0 = ti % W - FF_R, y0 = ((ti / W) | 0) - FF_R;
-  const li = i => { const x = i % W - x0, y = ((i / W) | 0) - y0; return (x >= 0 && y >= 0 && x < FF_W && y < FF_W) ? y * FF_W + x : -1; };
-  D[li(ti)] = 0;
+  D[FF_R * FF_W + FF_R] = 0;
   const push = (i, d) => { let k = n++; while (k > 0) { const p = (k - 1) >> 1; if (HP_D[p] <= d) break; HP_D[k] = HP_D[p]; HP_I[k] = HP_I[p]; k = p; } HP_D[k] = d; HP_I[k] = i; };
   const pop = () => { const ri = HP_I[0]; n--; const ld = HP_D[n], li = HP_I[n]; let k = 0; for (;;) { let c = 2 * k + 1; if (c >= n) break; if (c + 1 < n && HP_D[c + 1] < HP_D[c]) c++; if (HP_D[c] >= ld) break; HP_D[k] = HP_D[c]; HP_I[k] = HP_I[c]; k = c; } HP_D[k] = ld; HP_I[k] = li; return ri; };
   push(ti, 0); const hasW = S.walls && S.walls.size > 0;
+  const WK = T.walk, CD = T.cdist, EL = T.elev, RV = T.river, WG = S.wallG, WHP = S.wallHp;
+  let stopAt = 125;
   while (n > 0) {
-    const d = HP_D[0]; const i = pop(); if (d > D[li(i)]) continue; if (d > 125) continue;
-    const x = i % W, y = (i / W) | 0; const ec = (T.cdist[i] <= 1 ? 1.5 : 0) + (T.elev[i] > 0.5 ? (T.elev[i] - 0.5) * 8 : 0) + (T.river[i] ? 0.8 : 0) + (hasW && S.wallG[i] >= 0 && S.wallHp[i] > 0 ? 25 : 0);
-    for (let q = 0; q < 8; q++) { const dx = NBX[q], dy = NBY[q], jx = x + dx, jy = y + dy; if (jx < 0 || jy < 0 || jx >= W || jy >= H) continue; const j = jy * W + jx; if (!T.walk[j]) continue; if (dx && dy && (!T.walk[y * W + jx] || !T.walk[jy * W + x])) continue; const lj = li(j); if (lj < 0) continue; const nd = d + NBC[q] + ec; if (nd < D[lj]) { D[lj] = nd; push(j, nd); } }
+    const d = HP_D[0]; if (d > stopAt) break; const i = pop();
+    const x = i % W, y = (i / W) | 0, lx = x - x0, ly = y - y0; if (d > D[ly * FF_W + lx]) continue;
+    if (i === ci) stopAt = Math.min(125, Math.max(d + 2, minLim || 0));
+    const e = EL[i]; const ec = (CD[i] <= 1 ? 1.5 : 0) + (e > 0.5 ? (e - 0.5) * 8 : 0) + (RV[i] ? 0.8 : 0) + (hasW && WG[i] >= 0 && WHP[i] > 0 ? 25 : 0);
+    for (let q = 0; q < 8; q++) {
+      const dx = NBX[q], dy = NBY[q], jx = x + dx, jy = y + dy; if (jx < 0 || jy < 0 || jx >= W || jy >= H) continue;
+      const jlx = lx + dx, jly = ly + dy; if (jlx < 0 || jly < 0 || jlx >= FF_W || jly >= FF_W) continue;
+      const j = jy * W + jx; if (!WK[j]) continue; if (dx && dy && (!WK[y * W + jx] || !WK[jy * W + x])) continue;
+      const lj = jly * FF_W + jlx, nd = d + NBC[q] + ec; if (nd < D[lj]) { D[lj] = nd; push(j, nd); }
+    }
   }
-  return { x0, y0, D };
+  // 멈춘 뒤 확정되지 않은 칸(lim보다 먼 칸)은 비워서, 반쯤 잰 값이 길잡이로 쓰이지 않게 한다
+  const lim = stopAt; if (n > 0 && lim < 125) for (let k = 0; k < D.length; k++) if (D[k] > lim && D[k] < 1e9) D[k] = 1e9;
+  return { x0, y0, D, lim, full: lim >= 125 };
 }
-function flowField(ti, fid) {
+function flowField(ti, fid, ci) {
   const key = ti;
   const e = FF.cache.get(key);
-  if (e && (e.ver === S.wallVer || FF.budget <= 0 || S.clock - e.t < 12)) return e.D;
+  const covers = e && (e.D.full || fval(e.D, ci) < 1e8);
+  if (covers && (e.ver === S.wallVer || FF.budget <= 0 || S.clock - e.t < 12)) return e.D;
   if (FF.budget <= 0) return null;
   FF.budget--;
+  const minLim = e && e.ver === S.wallVer ? e.D.lim : 0;
   if (e) { FF.cache.delete(key); FF.pool.push(e.D.D); }
-  const D = computeField(ti, fid); FF.cache.set(key, { D, ver: S.wallVer, t: S.clock });
+  const D = computeField(ti, fid, ci, minLim); FF.cache.set(key, { D, ver: S.wallVer, t: S.clock });
   if (FF.cache.size > 90) { const k0 = FF.cache.keys().next().value; FF.pool.push(FF.cache.get(k0).D.D); FF.cache.delete(k0); if (FF.pool.length > 6) FF.pool.length = 6; }
   return D;
 }
@@ -2239,7 +2253,7 @@ function armyGo(a, tx, ty, spd) {
   const ti = nearestWalk(tx, ty); if (ti < 0) return false;
   const gx = walkAt(tx, ty) ? tx : ti % W + 0.5, gy = walkAt(tx, ty) ? ty : ((ti / W) | 0) + 0.5;
   if (ci === ti) { if (!moveTo(a, gx, gy, spd)) a.stuck++; return true; }
-  const F = flowField(ti, a.fid); if (!F) { stepToward(a, gx, gy, spd); return true; } if (!(fval(F, ci) < 1e8)) { if (T.comp[ci] === T.comp[ti]) { stepToward(a, gx, gy, spd); return true; } return false; }
+  const F = flowField(ti, a.fid, ci); if (!F) { stepToward(a, gx, gy, spd); return true; } if (!(fval(F, ci) < 1e8)) { if (T.comp[ci] === T.comp[ti]) { stepToward(a, gx, gy, spd); return true; } return false; }
   const chain = []; let cur = ci;
   for (let k = 0; k < 5 && cur !== ti; k++) {
     const x = cur % W, y = (cur / W) | 0; let best = -1, bv = Infinity;
@@ -2518,32 +2532,45 @@ function navyFac(f, sets) {
   // 작전계획: 상륙 작전이 먼저, 할 일이 없으면 개척 원정
   if (!planAmphOp(f, sets)) planColony(f, sets);
 }
-const SEA_FAR = 65535; let SEA_TMP = null;
-// 바닷길 보관 장 수: 지도 크기에 맞춰 메모리를 예전(약 75MB) 수준으로
-const SEA_MAX = Math.max(30, Math.min(90, Math.round(36e6 / (W * H))));
-function seaField(ti) {
-  const key = 'sea:' + ti; const e = SEA.get(key); if (e) return e;
+// 바닷길: 목표에서 거꾸로 퍼져 나가는 거리 지도. 예전엔 바다 전체(넓은 지도에선 30만 칸 넘게)를 매번 다 훑어서
+// 배가 적선을 쫓느라 목표가 바뀔 때마다 0.1~0.2초씩 끊겼다. 이제는 길을 묻는 배가 있는 곳까지만 훑고 멈추며,
+// 훑은 범위의 네모 칸만 1/8칸 단위 정수로 저장한다. 다른 배가 더 먼 곳에서 같은 목표를 물으면 그때 범위를 넓혀 다시 잰다.
+// (멈춘 시점까지 꺼낸 칸의 거리는 확정값이고, 배는 지금 칸보다 가까운 칸으로만 나아가므로 길은 예전과 같다)
+const SEA_FAR = 65535; let SEA_TMP = null, SEA_TOUCH = null;
+const SEA_MAX = 90;
+function sval(F, j) { const x = j % W - F.x0, y = ((j / W) | 0) - F.y0; return (x >= 0 && y >= 0 && x < F.w && y < F.h) ? F.Q[y * F.w + x] : SEA_FAR; }
+function seaField(ti, ci) {
+  const key = ti; const e = SEA.get(key);
+  if (e && (e.full || sval(e, ci) < SEA_FAR)) return e;
   if (FF.sbudget <= 0) return null; FF.sbudget--;
-  const N = W * H, D = SEA_TMP || (SEA_TMP = new Float32Array(N)); D.fill(1e9); D[ti] = 0; let n = 0;
+  const N = W * H; if (!SEA_TMP) { SEA_TMP = new Float32Array(N).fill(1e9); SEA_TOUCH = new Int32Array(N); }
+  const D = SEA_TMP, TCH = SEA_TOUCH; let nt = 0; D[ti] = 0; TCH[nt++] = ti; let n = 0;
   const push = (i, d) => { let k = n++; while (k > 0) { const p = (k - 1) >> 1; if (HP_D[p] <= d) break; HP_D[k] = HP_D[p]; HP_I[k] = HP_I[p]; k = p; } HP_D[k] = d; HP_I[k] = i; };
   const pop = () => { const ri = HP_I[0]; n--; const ld = HP_D[n], li = HP_I[n]; let k = 0; for (;;) { let c = 2 * k + 1; if (c >= n) break; if (c + 1 < n && HP_D[c + 1] < HP_D[c]) c++; if (HP_D[c] >= ld) break; HP_D[k] = HP_D[c]; HP_I[k] = HP_I[c]; k = c; } HP_D[k] = ld; HP_I[k] = li; return ri; };
   push(ti, 0);
-  // 넓은 바다를 다 훑으므로 안쪽 고리는 가볍게: 배열 풀어쓰기·함수 호출 없이 타입 배열만 쓴다 (계산 결과는 예전과 같다)
-  const OC = T.ocean, SD = T.sdist;
-  while (n > 0) { const d = HP_D[0]; const i = pop(); if (d > D[i]) continue; const x = i % W, y = (i / W) | 0; const ec = SD[i] <= 1 ? 0.6 : 0;
-    for (let q = 0; q < 8; q++) { const dx = NBX[q], dy = NBY[q], jx = x + dx, jy = y + dy; if (jx < 0 || jy < 0 || jx >= W || jy >= H) continue; const j = jy * W + jx; if (!OC[j]) continue; if (dx && dy && (!OC[y * W + jx] || !OC[jy * W + x])) continue; const nd = d + NBC[q] + ec; if (nd < D[j]) { D[j] = nd; push(j, nd); } } }
-  // 보관은 1/8칸 단위 정수(Uint16)로: 메모리가 절반이라 더 많이 보관할 수 있다. 바닷길에서 앞 칸은 늘 1 이상 가까우니 순서가 뒤바뀌지 않는다.
-  const Q = new Uint16Array(N); for (let i = 0; i < N; i++) { const v = D[i]; Q[i] = v >= 8000 ? SEA_FAR : Math.round(v * 8); }
-  SEA.set(key, Q); if (SEA.size > SEA_MAX) SEA.delete(SEA.keys().next().value); return Q;
+  const OC = T.ocean, SD = T.sdist, minLim = e ? e.lim : 0;
+  let stopAt = Infinity, x0 = W, y0 = H, x1 = -1, y1 = -1;
+  while (n > 0) {
+    const d = HP_D[0]; if (d > stopAt) break; const i = pop(); if (d > D[i]) continue;
+    const x = i % W, y = (i / W) | 0; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
+    if (i === ci) stopAt = Math.max(d + 2, minLim);
+    const ec = SD[i] <= 1 ? 0.6 : 0;
+    for (let q = 0; q < 8; q++) { const dx = NBX[q], dy = NBY[q], jx = x + dx, jy = y + dy; if (jx < 0 || jy < 0 || jx >= W || jy >= H) continue; const j = jy * W + jx; if (!OC[j]) continue; if (dx && dy && (!OC[y * W + jx] || !OC[jy * W + x])) continue; const nd = d + NBC[q] + ec; if (nd < D[j]) { if (D[j] >= 1e9) TCH[nt++] = j; D[j] = nd; push(j, nd); } }
+  }
+  const full = n === 0 || stopAt === Infinity, lim = full ? Infinity : stopAt;
+  const w = Math.max(1, x1 - x0 + 1), h = Math.max(1, y1 - y0 + 1), Q = new Uint16Array(w * h).fill(SEA_FAR);
+  for (let k = 0; k < nt; k++) { const i = TCH[k], v = D[i]; if (v <= lim && v < 8000) { const x = i % W - x0, y = ((i / W) | 0) - y0; if (x >= 0 && y >= 0 && x < w && y < h) Q[y * w + x] = Math.round(v * 8); } D[i] = 1e9; }
+  const F = { x0, y0, w, h, Q, lim, full };
+  SEA.delete(key); SEA.set(key, F); if (SEA.size > SEA_MAX) SEA.delete(SEA.keys().next().value); return F;
 }
 function shipGo(sh, ti, v) {
   let ci = Math.floor(sh.y) * W + Math.floor(sh.x);
   if (!T.ocean[ci]) { let best = -1, bd = 9; for (let dy = -3; dy <= 3; dy++) for (let dx = -3; dx <= 3; dx++) { const x = Math.floor(sh.x) + dx, y = Math.floor(sh.y) + dy; if (!inb(x, y) || !T.ocean[y * W + x]) continue; const d = dx * dx + dy * dy; if (d < bd) { bd = d; best = y * W + x; } } if (best < 0) return false; sh.x = best % W + 0.5; sh.y = ((best / W) | 0) + 0.5; ci = best; }
   const tx = ti % W + 0.5, ty = ((ti / W) | 0) + 0.5;
   if (ci === ti) { const d = Math.hypot(tx - sh.x, ty - sh.y); if (d > 0.05) { const s2 = Math.min(v, d); sh.x += (tx - sh.x) / d * s2; sh.y += (ty - sh.y) / d * s2; } return true; }
-  const D = seaField(ti); if (!D) return true; if (D[ci] >= SEA_FAR) return false;
+  const F = seaField(ti, ci); if (!F) return true; if (sval(F, ci) >= SEA_FAR) return false;
   let cur = ci, aim = ci, first = -1;
-  for (let k = 0; k < 4; k++) { const x = cur % W, y = (cur / W) | 0; let best = -1, bv = Infinity; for (const [dx, dy, c] of NB) { const nx = x + dx, ny = y + dy; if (!inb(nx, ny)) continue; const j = ny * W + nx; if (!T.ocean[j]) continue; if (dx && dy && (!T.ocean[y * W + nx] || !T.ocean[ny * W + x])) continue; if (D[j] < D[cur] && D[j] + c * 8 < bv) { bv = D[j] + c * 8; best = j; } } if (best < 0) break; if (k === 0) first = best; cur = best; if (k === 0 || seaClear(sh, best)) aim = best; else break; }
+  for (let k = 0; k < 4; k++) { const x = cur % W, y = (cur / W) | 0, dc = sval(F, cur); let best = -1, bv = Infinity; for (const [dx, dy, c] of NB) { const nx = x + dx, ny = y + dy; if (!inb(nx, ny)) continue; const j = ny * W + nx; if (!T.ocean[j]) continue; if (dx && dy && (!T.ocean[y * W + nx] || !T.ocean[ny * W + x])) continue; const dj = sval(F, j); if (dj < dc && dj + c * 8 < bv) { bv = dj + c * 8; best = j; } } if (best < 0) break; if (k === 0) first = best; cur = best; if (k === 0 || seaClear(sh, best)) aim = best; else break; }
   // 해안 모서리에 걸리면: 바로 옆 칸 → 지금 칸 한가운데 순으로 비켜 간다 (예전엔 여기서 영영 멈췄다)
   let nx = 0, ny = 0, dx = 0, dy = 0, d = 1, moved = false;
   for (const g of [aim, first, ci]) { if (g < 0) continue; const gx = g % W + 0.5, gy = ((g / W) | 0) + 0.5; dx = gx - sh.x; dy = gy - sh.y; d = Math.hypot(dx, dy); if (d < 1e-6) continue; const st = Math.min(v, d); nx = sh.x + dx / d * st; ny = sh.y + dy / d * st; if (T.ocean[Math.floor(ny) * W + Math.floor(nx)]) { moved = true; break; } }
