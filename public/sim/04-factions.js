@@ -404,8 +404,9 @@ function mergeFaction(small, big, msg, kind) {
 }
 function diplomacy() {
   rebuildByFac();
-  const sets = [...S.sets.values()]; const pairs = new Map();
-  for (let i = 0; i < sets.length; i++) for (let j = i + 1; j < sets.length; j++) {
+  const g = setGrid(16), sets = g.arr, near = []; const pairs = new Map();
+  for (let i = 0; i < sets.length; i++) for (const j of gridNear(g, sets[i].x, sets[i].y, 15, near)) {
+    if (j <= i) continue;
     const a = sets[i], b = sets[j]; if (a.fid === b.fid || a.comp !== b.comp) continue;
     const d = dist(a, b); if (d > 15) continue;
     const key = Math.min(a.fid, b.fid) + '-' + Math.max(a.fid, b.fid);

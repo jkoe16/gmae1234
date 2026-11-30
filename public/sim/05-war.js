@@ -191,6 +191,7 @@ function surrender(a, t, F) {
 function aiWar() {
   if (S.armies.length > 75) return; // 대공세(여러 축)로 군대가 늘어 상한을 60에서 75로 올렸다
   banditHunts();
+  const g = setGrid(24), near = [];
   for (const f of S.facs.values()) {
     if (f.bandit) continue;
     const sets = setsOf(f); if (!sets.length) continue;
@@ -212,7 +213,8 @@ function aiWar() {
       const size = s.castle ? Math.floor(s.garrison * 0.6 * Math.min(1.4, am)) : Math.min(s.pop * 0.4, s.pop * (0.12 + 0.15 * ag) * am * (f.rank === 3 ? 1.5 : 1) * (kind === 'conquer' ? 1.3 : 1));
       if (size < 6) continue;
       const R = 18 + 8 * f.rank; let best = null, bs = 0, blk = null, bb = 0;
-      for (const t of S.sets.values()) {
+      for (const ti of gridNear(g, s.x, s.y, R, near)) {
+        const t = g.arr[ti]; if (!S.sets.has(t.id)) continue;
         if (t.fid === f.id || t.comp !== s.comp) continue;
         if (f.truce[t.fid] > S.year) continue;
         const d = dist(s, t); if (d > R) continue;

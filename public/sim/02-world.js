@@ -38,7 +38,9 @@ const HAN_R = 8;
 // 고을 수 상한: 예전 한반도 지도는 220곳이었다. 땅이 넓어진 만큼 늘리되, 너무 많으면 느려지므로 400곳에서 멈춘다.
 // 고을 수 상한. 400곳일 때는 100년쯤에 닿아, 비옥한 땅이 절반 넘게 비어 있어도 새 고을이 거의 생기지 않았다.
 // 렉 개선으로 생긴 여유만큼 올리고, 나라의 대외 기조에 따라 상한을 달리 받는다 (facCap).
-const SET_CAP = 520;
+// v3.0: 땅이 넓어진 만큼 상한도 넓이에 맞춘다. 예전 지도(걸을 수 있는 땅 19만 칸)에서 520곳이던 비율 그대로.
+let SET_CAP = 520;
+function setCapFromT() { let n = 0; for (let i = 0; i < T.walk.length; i++) if (T.walk[i] && T.land[i]) n++; SET_CAP = Math.round(520 * n / 190000 / 10) * 10; }
 function facCap(f) { const st = f && f.rank === 3 && f.pol ? f.pol.stance : 1; return SET_CAP + (st === 2 ? 50 : st === 0 ? -40 : 0); }
 function terrDefM(cx, cy) { const i = cy * W + cx; let m = 1 + clamp((T.elev[i] - 0.38) * 1.6, 0, 0.5); let rv = false; for (let dy = -2; dy <= 2 && !rv; dy++) for (let dx = -2; dx <= 2; dx++) { const x = cx + dx, y = cy + dy; if (inb(x, y) && (T.river[y * W + x] || T.lake[y * W + x])) { rv = true; break; } } if (rv) m *= 1.18; if (T.forest[i] > 0.6) m *= 1.05; return m; }
 function terrTag(cx, cy) { const i = cy * W + cx; const parts = []; if (T.elev[i] > 0.5) parts.push('산꼭대기'); else if (T.elev[i] > 0.4) parts.push('산기슭'); let rv = false; for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) { const x = cx + dx, y = cy + dy; if (inb(x, y) && (T.river[y * W + x] || T.lake[y * W + x])) rv = true; } if (rv) parts.push('강을 낀 땅'); if (T.forest[i] > 0.6) parts.push('숲'); if (T.cdist[i] <= 2) parts.push('바닷가'); return parts.join(' · ') || '평지'; }
@@ -69,6 +71,8 @@ function pickSpec(x, y) {
     if (T.cdist[i] <= 3 && r < 0.6) return rnd() < 0.5 ? 'salt' : 'fish';
   }
   if (!wa && lat < 33.8) return r < 0.5 ? 'horse' : 'tangerine';
+  if (lon < 121.2 && lat > 41.2) return r < 0.55 ? 'horse' : (r < 0.8 ? 'fur' : 'salt'); // 초원의 말과 털가죽
+  if (lon < 120.6 && lat > 34.3 && e > 0.4 && r < 0.5) return 'iron'; // 태항산·연산의 쇠
   if (lon < 123.0 && lat < 38.3) return r < 0.4 ? 'silk' : (r < 0.7 ? 'salt' : (r < 0.85 ? 'pottery' : 'fish'));
   if (lat > 42.6 && fo > 0.5 && r < 0.5) return 'fur';
   if (lat > 41.5 && fe > 0.45 && r < 0.35) return 'horse';
@@ -98,6 +102,7 @@ function cultureAt(x, y) {
   if (il === 4) return 'east'; // 우산국은 신라에 복속되었다
   if (il === 1 || isWaLL(lon, lat)) return 'wa';
   if (lon < 123.0 && lat < 38.3) return 'hua';
+  if (lon < 120.6) return lat > 41.2 ? 'steppe' : 'hua'; // 연산 북쪽은 초원 유목민, 남쪽은 화북
   if (lat > 42.4 && lon > 126.6) return 'steppe';
   if (lat > 38.4) return 'north';
   if (lat < 36.8 && lon > 128.6) return 'east';
@@ -141,11 +146,20 @@ function findSite(x, y, minR, maxR, o) {
   }
   return null;
 }
+// 고을 격자: 고을을 cs 크기 칸에 나눠 넣어 두고 둘레 칸만 살핀다. gridNear는 고을 번호(arr 순서)대로 돌려주므로
+// S.sets 전체를 차례로 훑던 예전 방식과 고르는 순서·결과가 같다 (v3.0: 넓어진 지도에서 고을이 800곳을 넘어 생긴 렉을 줄인다)
+function setGrid(cs) { const arr = [...S.sets.values()], G = new Map(); for (let i = 0; i < arr.length; i++) { const o = arr[i], k = Math.floor(o.x / cs) * 4096 + Math.floor(o.y / cs); let c = G.get(k); if (!c) G.set(k, c = []); c.push(i); } return { arr, G, cs }; }
+function gridNear(g, x, y, R, out) {
+  out.length = 0; const cs = g.cs, gx0 = Math.floor((x - R) / cs), gx1 = Math.floor((x + R) / cs), gy0 = Math.floor((y - R) / cs), gy1 = Math.floor((y + R) / cs);
+  for (let gx = gx0; gx <= gx1; gx++) for (let gy = gy0; gy <= gy1; gy++) { const c = g.G.get(gx * 4096 + gy); if (c) for (let k = 0; k < c.length; k++) out.push(c[k]); }
+  out.sort((a, b) => a - b); return out;
+}
 function setsOf(f) { return S.byFac.get(f.id) || []; }
 function rebuildByFac() { S.byFac = new Map(); for (const s of S.sets.values()) { if (!S.byFac.has(s.fid)) S.byFac.set(s.fid, []); S.byFac.get(s.fid).push(s); } }
 
 function init(seed, preset, wseed) {
   if (!T || T.seed !== (seed || 7)) { T = genTerrain(seed || 7); T.seed = seed || 7; }
+  setCapFromT();
   setSeed(wseed == null ? Math.floor(Math.random() * 1e9) : wseed);
   S = { year: 0, season: 0, timer: 0, sets: new Map(), facs: new Map(), armies: [], humans: [], fx: [], zones: [], log: [], logSeq: 0, sidc: 0, fidc: 0, aidc: 0, used: new Set(), genUsed: new Set(), kingUsed: new Set(), news: [], nidc: 0, claim: new Int32Array(W * H).fill(-1), owner: new Int16Array(W * H).fill(-1), ownerSet: new Int32Array(W * H).fill(-1), _best: new Float32Array(W * H), byFac: new Map(), weather: { mode: 'natural', ev: null, drought: 0, mult: 1 }, hist: [], ver: 0 };
   S.wallG = new Int32Array(W * H).fill(-1); S.wallSeg = new Int32Array(W * H).fill(-1); S.wallHp = new Float32Array(W * H);
@@ -158,7 +172,11 @@ function init(seed, preset, wseed) {
       // 넓어진 왜 땅과 연해주 동쪽
       [130.75, 32.8], [131.4, 32.1], [130.4, 31.6], [132.75, 35.33], [133.9, 34.7], [134.7, 34.85], [135.6, 34.6], [132.8, 33.8], [134.2, 34.15], [133.5, 33.6], [134.5, 44.0],
       // 혼슈 중부·동부, 에조·사할린, 류큐, 만주 북부·흑룡강
-      [136.9, 35.2], [138.1, 36.2], [139.6, 35.85], [138.9, 37.5], [140.4, 36.45], [141.1, 39.6], [140.2, 38.6], [141.45, 43.1], [143.2, 42.9], [142.75, 47.2], [129.42, 28.3], [127.5, 49.8], [130.4, 46.9], [135.0, 48.3]];
+      [136.9, 35.2], [138.1, 36.2], [139.6, 35.85], [138.9, 37.5], [140.4, 36.45], [141.1, 39.6], [140.2, 38.6], [141.45, 43.1], [143.2, 42.9], [142.75, 47.2], [129.42, 28.3], [127.5, 49.8], [130.4, 46.9], [135.0, 48.3],
+      // v3.0 서쪽 땅: 요서·거란 초원, 화북·산동, 회수 유역
+      [120.3, 41.6], [118.9, 41.5], [119.3, 43.9], [117.9, 42.9], [116.3, 44.4], [119.6, 49.1], [117.0, 47.2], [115.6, 41.6], [115.4, 46.2], [118.6, 45.8], [116.2, 49.6],
+      [116.3, 39.85], [118.2, 39.7], [116.1, 38.4], [114.7, 38.1], [114.6, 36.5], [116.0, 37.1], [117.0, 36.6], [118.3, 36.8], [117.0, 35.6], [119.3, 35.6], [115.6, 34.45], [117.2, 34.3],
+      [118.9, 33.5], [116.8, 32.6], [119.4, 32.45], [115.5, 33.0], [120.2, 33.3]];
     for (const [lon, lat] of starts) {
       const [x, y] = ll(lon, lat);
       const site = findSite(x, y, 0, 3, { sep: 4, fert: 0.3 }) || findSite(x, y, 0, 6, { sep: 4, fert: 0.2 });
@@ -175,13 +193,14 @@ function init(seed, preset, wseed) {
 
 // ---------- territory ----------
 // 영토 반경: 고을 크기·성벽·성·도성에 따라 정해진다
-function terrRad(s) { return 5 + Math.sqrt(Math.max(0, s.pop)) * 0.75 + s.wall * 1.2 + (s.castle ? 3 : 0) + (s.capital ? 3 : 0) + (s.han ? 2 : 0); }
+// v3.0: 초원(말갈·거란풍) 고을은 띄엄띄엄 살며 넓은 목초지를 다스리므로 1.55배. 반경은 0.5칸 단위로 끊어, 봄마다 반경이 바뀐 고을만 다시 칠하게 한다.
+function terrRad(s) { const R = (5 + Math.sqrt(Math.max(0, s.pop)) * 0.75 + s.wall * 1.2 + (s.castle ? 3 : 0) + (s.capital ? 3 : 0) + (s.han ? 2 : 0)) * (s.cult === 'steppe' ? 1.55 : 1); return Math.round(R * 2) / 2; }
 // 고을 하나의 영토를 칠한다. clip(네모 [x0,y0,x1,y1])이 있으면 그 안만 칠한다. 더 가까운(반경 대비) 고을이 그 칸을 가진다.
-function rasterTerr(s, R, clip) {
-  const best = S._best;
+function rasterTerr(s, R, clip, tgt) {
+  const best = tgt ? tgt[0] : S._best;
   let x0 = Math.max(0, Math.floor(s.x - R)), x1 = Math.min(W - 1, Math.ceil(s.x + R)), y0 = Math.max(0, Math.floor(s.y - R)), y1 = Math.min(H - 1, Math.ceil(s.y + R));
   if (clip) { x0 = Math.max(x0, clip[0]); y0 = Math.max(y0, clip[1]); x1 = Math.min(x1, clip[2]); y1 = Math.min(y1, clip[3]); if (x0 > x1 || y0 > y1) return; }
-  const R2 = R * R, inv = 1 / R2, sc0 = s.comp, fid = s.fid, sid = s.id, walk = T.walk, comp = T.comp, own = S.owner, ows = S.ownerSet;
+  const R2 = R * R, inv = 1 / R2, sc0 = s.comp, fid = s.fid, sid = s.id, walk = T.walk, comp = T.comp, own = tgt ? tgt[1] : S.owner, ows = tgt ? tgt[2] : S.ownerSet;
   for (let y = y0; y <= y1; y++) { const dy = y + 0.5 - s.y, dy2 = dy * dy; if (dy2 > R2) continue; const row = y * W;
     // 원 밖인 줄 양 끝은 건너뛴다 (한 칸씩 넉넉히 잡고 아래에서 다시 거리를 확인한다)
     const hw = Math.sqrt(R2 - dy2), xa = Math.max(x0, Math.floor(s.x - 0.5 - hw) - 1), xb = Math.min(x1, Math.ceil(s.x - 0.5 + hw) + 1);
@@ -194,7 +213,8 @@ function addDirty(b) { const d = S.terrDirty; S.terrDirty = d ? [Math.min(d[0], 
 // - 나머지 철: 반경은 그대로 두고, 새로 생기거나 없어지거나 주인이 바뀐 고을 둘레만 다시 칠한다.
 //   (예전엔 철마다 고을 400곳을 전부 다시 칠해서 계절 처리 시간의 3분의 2를 차지했다)
 function territory() {
-  if (S.season !== 0 && S.terrKeys) return territoryPatch();
+  // 봄에 지도 전체를 다시 칠하는 일은 고을 800곳에서 15ms가 넘게 걸려, 따로 마련한 판에 네 걸음에 나눠 칠한 뒤 한꺼번에 바꾼다 (terrJob)
+  if (S.terrKeys) return S.season === 0 ? terrJobStart() : territoryPatch();
   const best = S._best, ob = S.terrBox;
   // 영토는 고을 둘레에만 생기므로, 지도 전체를 지우지 않고 지난번에 칠한 네모 범위(S.terrBox)만 지운다
   if (ob) { for (let y = ob[1]; y <= ob[3]; y++) { const a = y * W + ob[0], b = y * W + ob[2] + 1; best.fill(1e9, a, b); S.owner.fill(-1, a, b); S.ownerSet.fill(-1, a, b); } }
@@ -210,6 +230,30 @@ function territory() {
   for (const b of [ob, nb]) if (b) addDirty(b);
   S.terrBox = nb;
   S.terrVer = (S.terrVer || 0) + 1;
+}
+const TJ_PARTS = 4; let tjPool = null;
+function terrJobStart() {
+  if (S.tj) terrJobFinish(); // (만일을 위해) 하던 일감이 남아 있으면 마저 끝낸다
+  const N = W * H, P = tjPool && tjPool[0].length === N ? tjPool : [new Float32Array(N), new Int16Array(N), new Int32Array(N)]; tjPool = null;
+  P[0].fill(1e9); P[1].fill(-1); P[2].fill(-1);
+  const list = []; for (const s of S.sets.values()) { s.terrR = s.rad = terrRad(s); list.push(s.id); }
+  S.tj = { list, q: 0, b: P[0], o: P[1], s: P[2], keys: new Map(), bb: [W, H, -1, -1] };
+  terrJob(0);
+}
+function terrJob(q) {
+  const J = S.tj; if (!J || J.q !== q) return;
+  const n = J.list.length, a = Math.ceil(n * q / TJ_PARTS), e = Math.ceil(n * (q + 1) / TJ_PARTS), tgt = [J.b, J.o, J.s], bb = J.bb;
+  for (let k = a; k < e; k++) { const s = S.sets.get(J.list[k]); if (!s) continue; const R = s.terrR; rasterTerr(s, R, null, tgt); J.keys.set(s.id, [s.x, s.y, R, s.comp, s.fid]);
+    const b = terrBoxOf(s.x, s.y, R); if (b[0] < bb[0]) bb[0] = b[0]; if (b[1] < bb[1]) bb[1] = b[1]; if (b[2] > bb[2]) bb[2] = b[2]; if (b[3] > bb[3]) bb[3] = b[3]; }
+  J.q = q + 1; if (J.q >= TJ_PARTS) terrJobFinish();
+}
+function terrJobFinish() {
+  const J = S.tj; if (!J) return; while (J.q < TJ_PARTS) { const q = J.q; terrJob(q); if (!S.tj) return; }
+  S._best.set(J.b); S.owner.set(J.o); S.ownerSet.set(J.s); tjPool = [J.b, J.o, J.s]; delete S.tj;
+  const ob = S.terrBox, nb = J.bb[2] >= 0 ? J.bb : null; for (const b of [ob, nb]) if (b) addDirty(b);
+  S.terrBox = nb; S.terrKeys = J.keys; S.terrVer = (S.terrVer || 0) + 1;
+  // 나눠 칠하는 동안 생기거나 없어지거나 주인이 바뀐 고을을 바로잡는다
+  territoryPatch();
 }
 function territoryPatch() {
   const keys = S.terrKeys, boxes = [], seen = new Set();
