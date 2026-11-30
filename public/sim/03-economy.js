@@ -145,12 +145,19 @@ function mergeStep() {
   if (!want || S.sets.size < SET_CAP - 40) return;
   const arr = [...S.sets.values()], busy = new Set();
   for (const a of S.armies) busy.add(a.tid); for (const o of S.ops) if (!o.done) busy.add(o.tid);
-  const cand = [];
+  // 고을을 MERGE_FAR 크기 격자에 넣어 두고, 둘레 9칸만 살핀다 (순서는 arr 순서 그대로라 결과는 같다)
+  const G = new Map(), gk = (gx, gy) => gx * 4096 + gy;
+  for (let i = 0; i < arr.length; i++) { const o = arr[i], k = gk(Math.floor(o.x / MERGE_FAR), Math.floor(o.y / MERGE_FAR)); let c = G.get(k); if (!c) G.set(k, c = []); c.push(i); }
+  const cand = [], near = [];
   for (const a of arr) {
     if (a.castle || a.capital || a.port || a.landmark || a.outpost || a.han || a.build || busy.has(a.id) || a.fid === S.bid || a.pop >= 160) continue;
     const F = S.facs.get(a.fid); if (!F) continue;
+    near.length = 0; const gx = Math.floor(a.x / MERGE_FAR), gy = Math.floor(a.y / MERGE_FAR);
+    for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) { const c = G.get(gk(gx + dx, gy + dy)); if (c) for (const i of c) near.push(i); }
+    near.sort((p, q) => p - q);
     let host = null, hd = MERGE_R, safe = true;
-    for (const o of arr) {
+    for (const i of near) {
+      const o = arr[i];
       if (o === a) continue; const ox = o.x - a.x, oy = o.y - a.y; if (ox > MERGE_FAR || ox < -MERGE_FAR || oy > MERGE_FAR || oy < -MERGE_FAR) continue; const d = Math.hypot(ox, oy);
       if (o.fid !== a.fid) { if (d < MERGE_SAFE && (F.war[o.fid] || o.fid === S.bid)) { safe = false; break; } continue; }
       if (o.comp === a.comp && !o.outpost && o.pop > a.pop && d < hd) { hd = d; host = o; }
