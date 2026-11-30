@@ -36,7 +36,10 @@ function placeBase(x, y) {
 }
 const HAN_R = 8;
 // 고을 수 상한: 예전 한반도 지도는 220곳이었다. 땅이 넓어진 만큼 늘리되, 너무 많으면 느려지므로 400곳에서 멈춘다.
-const SET_CAP = 400;
+// 고을 수 상한. 400곳일 때는 100년쯤에 닿아, 비옥한 땅이 절반 넘게 비어 있어도 새 고을이 거의 생기지 않았다.
+// 렉 개선으로 생긴 여유만큼 올리고, 나라의 대외 기조에 따라 상한을 달리 받는다 (facCap).
+const SET_CAP = 520;
+function facCap(f) { const st = f && f.rank === 3 && f.pol ? f.pol.stance : 1; return SET_CAP + (st === 2 ? 50 : st === 0 ? -40 : 0); }
 function terrDefM(cx, cy) { const i = cy * W + cx; let m = 1 + clamp((T.elev[i] - 0.38) * 1.6, 0, 0.5); let rv = false; for (let dy = -2; dy <= 2 && !rv; dy++) for (let dx = -2; dx <= 2; dx++) { const x = cx + dx, y = cy + dy; if (inb(x, y) && (T.river[y * W + x] || T.lake[y * W + x])) { rv = true; break; } } if (rv) m *= 1.18; if (T.forest[i] > 0.6) m *= 1.05; return m; }
 function terrTag(cx, cy) { const i = cy * W + cx; const parts = []; if (T.elev[i] > 0.5) parts.push('산꼭대기'); else if (T.elev[i] > 0.4) parts.push('산기슭'); let rv = false; for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) { const x = cx + dx, y = cy + dy; if (inb(x, y) && (T.river[y * W + x] || T.lake[y * W + x])) rv = true; } if (rv) parts.push('강을 낀 땅'); if (T.forest[i] > 0.6) parts.push('숲'); if (T.cdist[i] <= 2) parts.push('바닷가'); return parts.join(' · ') || '평지'; }
 function cellTerr(x, y) { const cx = Math.floor(x), cy = Math.floor(y); if (!inb(cx, cy)) return { e: 0.3, river: false, forest: 0 }; const i = cy * W + cx; return { e: T.elev[i], river: !!T.river[i] || (T.rdist[i] >= 0 && T.rdist[i] < 1), forest: T.forest[i] }; }

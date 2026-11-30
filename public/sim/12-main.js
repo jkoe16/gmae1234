@@ -36,6 +36,7 @@ function seasonStep() {
   weatherStep();
   rebuildByFac();
   for (const s of [...S.sets.values()]) if (S.sets.has(s.id)) econ(s);
+  mergeStep();
   rebuildByFac();
   for (const f of [...S.facs.values()]) facStep(f);
   wanderStep();

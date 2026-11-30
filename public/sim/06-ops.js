@@ -260,9 +260,9 @@ function amphStep(op, F, t, main, afloat) {
 function colonySpots() { if (T.colSpots) return T.colSpots; const out = []; for (let y = 2; y < H - 2; y += 2) for (let x = 2; x < W - 2; x += 2) { const i = y * W + x; if (!T.build[i] || T.fert[i] < 0.22 || T.cdist[i] > 3) continue; if (findDock(x, y) < 0) continue; out.push(i); } T.colSpots = out; return out; }
 function regionOf(x, y) { const lat = GEO.LAT0 - y / H * (GEO.LAT0 - GEO.LAT1), lon = GEO.LON0 + x / W * (GEO.LON1 - GEO.LON0); const il = T.isle[clamp(Math.floor(y), 0, H - 1) * W + clamp(Math.floor(x), 0, W - 1)]; if (il === 2) return lat > 45.8 ? '사할린' : '에조'; if (il === 3) return '류큐'; if (il === 4) return lon > 131.5 ? '독도' : '울릉도'; if (lat < 33.9 && lon > 125.9 && lon < 127.2) return '탐라'; if (lat < 38.3 && lon < 123.0) return '산동'; if (lon < 124.0 && lat > 38.6 && lat < 41.0) return '요동'; if ((lon > 129.0 && lat < 34.9) || isWaLL(lon, lat)) return '왜'; if (lat > 42.6 && lon > 129.4) return lat > 47.5 ? '흑룡강' : '연해주'; return null; }
 function planColony(f, sets) {
-  if (opCount(f, 'colony') >= 1 || S.sets.size >= SET_CAP + 5) return false;
-  const war = Object.keys(f.war).length;
-  if (rnd() > (war ? 0.12 : 0.35) + (ft(f, 'sea') ? 0.15 : 0) + (f.island ? 0.1 : 0)) return false;
+  if (opCount(f, 'colony') >= 1 || S.sets.size >= facCap(f) + 5) return false;
+  const war = Object.keys(f.war).length, expand = f.rank === 3 && f.pol && f.pol.stance === 2;
+  if (rnd() > (war ? 0.12 : 0.35) + (ft(f, 'sea') ? 0.15 : 0) + (f.island ? 0.1 : 0) + (expand ? 0.12 : 0)) return false;
   const ports = sets.filter(o => o.port && o.dock >= 0 && !o.castle); if (!ports.length) return false;
   const spots = colonySpots(); if (!spots.length) return false;
   // 고을을 16칸 격자에 나눠 담아, 후보지마다 둘레 격자만 살핀다 (예전엔 후보지 260곳 × 모든 고을을 다 쟀다). 고르는 결과는 같다.

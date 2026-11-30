@@ -120,8 +120,11 @@ function econ(s) {
   }
   // emigration
   const maxPop = (s.capital ? 2.2 : 1) * (42 + 12 * s.wall) * (s.castle ? 0.7 : 1) * (s.han ? 1.4 : 1);
-  if (s.pop > maxPop && S.sets.size < SET_CAP && !s.castle && !(f && f.bandit)) {
-    const site = findSite(s.x, s.y, 6, 12, { sep: 6.5, fert: 0.22 });
+  // 상한에 가까워지면 갑자기 멈추지 않고 서서히 줄어든다. '팽창' 기조인 왕국은 상한을 더 받고 더 먼 곳까지 땅을 찾는다.
+  const room = facCap(f) - S.sets.size, expand = f && f.rank === 3 && f.pol && f.pol.stance === 2;
+  if (s.pop > maxPop && room <= 60 && !s.castle && !(f && f.bandit)) S.capHit = (S.capHit || 0) + 1; // 상한 때문에 못 나간 이주: 읍 통합의 신호
+  if (s.pop > maxPop && room > 0 && !s.castle && !(f && f.bandit) && (room > 60 || rnd() < room / 60)) {
+    const site = findSite(s.x, s.y, 6, expand ? 18 : 12, { sep: 6.5, fert: 0.22 });
     if (site) {
       const k = s.pop * 0.34; s.pop -= k;
       const ns = newSettlement(site.x, site.y, s.fid, k, { food: Math.min(s.food * 0.3, k * 6) }); s.food *= 0.7; ns.live = s.live * 0.25; s.live *= 0.75;
@@ -130,3 +133,36 @@ function econ(s) {
   }
 }
 
+
+// --- 읍 통합 ---
+// 고을 수가 상한에 가까운데 이주하려는 고을이 있으면, 나라 안쪽(적 고을이 멀리 있는 곳)의 작은 고을을 가까운 큰 고을에 합친다.
+// 그렇게 빈 자리에 변경의 새 고을이 들어선다. (예전엔 상한에 닿으면 빈 땅이 남아 있어도 확장이 뚝 끊겼다)
+const MERGE_R = 8, MERGE_SAFE = 16;
+function mergeStep() {
+  const want = Math.min(4, Math.floor((S.capHit || 0) / 3)); S.capHit = 0;
+  if (!want || S.sets.size < SET_CAP - 40) return;
+  const arr = [...S.sets.values()], busy = new Set();
+  for (const a of S.armies) busy.add(a.tid); for (const o of S.ops) if (!o.done) busy.add(o.tid);
+  const cand = [];
+  for (const a of arr) {
+    if (a.castle || a.capital || a.port || a.landmark || a.outpost || a.han || a.build || busy.has(a.id) || a.fid === S.bid || a.pop >= 160) continue;
+    const F = S.facs.get(a.fid); if (!F) continue;
+    let host = null, hd = MERGE_R, safe = true;
+    for (const o of arr) {
+      if (o === a) continue; const d = Math.hypot(o.x - a.x, o.y - a.y);
+      if (o.fid !== a.fid) { if (d < MERGE_SAFE && (F.war[o.fid] || o.fid === S.bid)) { safe = false; break; } continue; }
+      if (o.comp === a.comp && !o.outpost && o.pop > a.pop && d < hd) { hd = d; host = o; }
+    }
+    if (safe && host) cand.push([a, host]);
+  }
+  cand.sort((p, q) => p[0].pop - q[0].pop);
+  let n = 0; const gone = new Set();
+  for (const [a, h] of cand) {
+    if (n >= want) break; if (gone.has(a.id) || gone.has(h.id)) continue;
+    h.pop += a.pop * 0.9; h.food += a.food; h.wealth += a.wealth; h.live += a.live || 0; h.garrison = (h.garrison || 0) + (a.garrison || 0);
+    const F = S.facs.get(a.fid);
+    if (h.pop >= 120 || (F && F.rank >= 2)) log((F ? F.base + '의 ' : '') + setName(a) + ' 백성이 이웃 ' + setName(h) + '(으)로 옮겨 가 한 고을이 되었다.', '');
+    destroySettlement(a, null); gone.add(a.id); gone.add(h.id); n++;
+  }
+  if (n) { rebuildByFac(); S.dirty = true; }
+}
