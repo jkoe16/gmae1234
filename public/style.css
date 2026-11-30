@@ -288,25 +288,11 @@ html.mobile .slots li { flex-direction: column; align-items: stretch; }
 html.mobile .slots .sl-btns { justify-content: stretch; }
 html.mobile .slots .sl-btns button { flex: 1; }
 
-/* 휴대폰: 머리 부분을 한두 줄로 줄여 지도를 더 크게 */
-#new-toggle { display: none; }
-html.mobile header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; }
-html.mobile header > div:last-child { display: contents !important; }
-html.mobile .date { margin-left: auto; }
-html.mobile .newbar { flex-basis: 100%; }
-html.mobile #new-toggle { display: inline-block; }
-html.mobile:not(.newbar-open) .newbar > :not(#new-toggle):not(#open-save):not(#open-set):not(#open-hist):not(#install-app) { display: none; }
-html.mobile.newbar-open #new-toggle { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
-html.mobile .newbar button, html.mobile .seedbox input { min-height: 40px; }
-html.mobile .newbar button { padding: 6px 9px; font-size: 12.5px; }
-html.mobile .newbar { gap: 5px; }
-html.mobile .newbar #open-save, html.mobile .newbar #open-set { flex: 0 0 auto; }
 html.mobile .mapwrap { height: max(330px, calc(100vh - 250px)); height: max(330px, calc(100svh - 250px)); }
 html.mobile .np .x { width: 34px; height: 34px; top: -4px; right: -4px; font-size: 18px; }
 html.mobile .np:nth-child(n+2) { display: none; }
 html.mobile .tool { min-height: 52px; }
 html.mobile .speed .chip { min-height: 40px; }
-html.mobile #new-toggle, html.mobile #open-save, html.mobile #open-set, html.mobile #install-app, html.mobile #open-hist { order: -1; }
 .slots button.primary:disabled { background: var(--panel); color: var(--muted); border-color: var(--line); opacity: .7; }
 
 /* 역사: 연표·영토 변화·업적 */
@@ -338,16 +324,6 @@ html.mobile body { padding-bottom: calc(66px + env(safe-area-inset-bottom)); }
 html.mobile header { margin-bottom: 6px; }
 html.mobile h1 { font-size: 19px; }
 html.mobile .date { font-size: 14px; }
-/* 위 단추 다섯 개는 한 줄에 같은 너비로 */
-html.mobile:not(.newbar-open) .newbar { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); }
-html.mobile .newbar #new-toggle, html.mobile .newbar #install-app, html.mobile .newbar #open-hist, html.mobile .newbar #open-save, html.mobile .newbar #open-set { padding: 4px 2px; font-size: 12px; white-space: nowrap; min-height: 38px; }
-/* 새 세계 펼침: 씨앗 한 줄, 시작 단추 두 개 한 줄 */
-html.mobile.newbar-open .newbar { display: grid; grid-template-columns: repeat(10, minmax(0, 1fr)); }
-html.mobile.newbar-open .newbar > #new-toggle, html.mobile.newbar-open .newbar > #install-app, html.mobile.newbar-open .newbar > #open-hist, html.mobile.newbar-open .newbar > #open-save, html.mobile.newbar-open .newbar > #open-set { grid-column: span 2; min-width: 0; }
-html.mobile.newbar-open .seedbox { grid-column: span 6; min-width: 0; display: flex; }
-html.mobile.newbar-open .seedbox input { flex: 1; width: auto; min-width: 0; }
-html.mobile.newbar-open #seed-rand, html.mobile.newbar-open #seed-copy { grid-column: span 2; }
-html.mobile.newbar-open #new-tribes, html.mobile.newbar-open #new-empty { grid-column: span 5; font-weight: 700; }
 /* 신의 권능 여덟 개가 옆으로 밀리지 않고 한 줄에 다 보이게 */
 html.mobile .tools { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 4px; overflow: visible; }
 html.mobile .tool { min-width: 0; min-height: 46px; padding: 4px 0 3px; }
@@ -386,3 +362,88 @@ html.fullmap .side { display: none; }
 .inst-pick p { margin: 0; line-height: 1.5; }
 .inst-apk { display: block; text-align: center; padding: 12px; border-radius: 10px; background: var(--accent); color: var(--accent-ink); font-weight: 700; font-size: 16px; text-decoration: none; }
 .inst-pwa { padding: 10px; border-radius: 10px; border: 1px solid var(--line); background: var(--soft); font-weight: 700; }
+
+/* ===== 다듬기: 차분한 먹색 머리띠 + 금빛 포인트 ===== */
+:root { --gold-hi: #c9a24a; --glass: rgba(14,22,24,.82); --glass-line: rgba(255,255,255,.12); --shadow: 0 1px 2px rgba(16,24,22,.06), 0 4px 14px rgba(16,24,22,.06); }
+.ic { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+/* 머리띠 */
+header { background: linear-gradient(180deg, #16211f, #10191b); color: #eef2ef; border-radius: 14px; padding: 8px 12px; box-shadow: 0 6px 20px rgba(0,0,0,.18); }
+.brand { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.seal { display: inline-grid; place-items: center; width: 30px; height: 30px; flex: none; border-radius: 7px; background: linear-gradient(145deg, #d9b45a, #a47c25); color: #1b1406; font-family: var(--font-display); font-weight: 700; font-size: 18px; box-shadow: inset 0 0 0 1px rgba(255,255,255,.25); }
+header h1 { color: #f4efe2; font-weight: 700; letter-spacing: -.01em; }
+.hright { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; justify-content: flex-end; position: relative; }
+header .date { color: #e5cf92; font-size: 16px !important; }
+.newbar { display: flex; gap: 4px; flex-wrap: nowrap; align-items: center; }
+.newbar > button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 6px 12px !important; border: 1px solid transparent; background: transparent; color: #d7e0dc; border-radius: 9px; font-size: 13px !important; transition: background .15s, color .15s; }
+.newbar > button:hover { background: rgba(255,255,255,.08); color: #fff; }
+.newbar > button[aria-expanded="true"] { background: rgba(217,180,90,.16); color: #f0d58a; border-color: rgba(217,180,90,.35); }
+.newbar > #open-set { font-weight: inherit; }
+/* 새 세계 칸: 눌렀을 때만 펼친다 */
+.newpop { display: none; }
+html.newbar-open .newpop { display: flex; position: absolute; right: 0; top: calc(100% + 10px); z-index: 60; gap: 6px; align-items: center; flex-wrap: wrap; padding: 10px; border-radius: 12px; background: var(--panel); color: var(--ink); border: 1px solid var(--line); box-shadow: 0 16px 40px rgba(0,0,0,.28); }
+.newpop button { padding: 7px 12px; border: 1px solid var(--line); background: var(--soft); border-radius: 9px; min-height: 36px; }
+.newpop button.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-weight: 700; }
+.newpop .seedbox input { min-height: 36px; }
+html:not(.mobile) header { border-radius: 0; padding: 7px 14px; border-bottom: 1px solid #000; background: linear-gradient(180deg, #16211f, #10191b); }
+html:not(.mobile) header h1 { font-size: 18px; }
+html:not(.mobile) .hright { gap: 16px; }
+/* 카드 */
+.card { border-radius: 12px; box-shadow: var(--shadow); }
+.card h2 { display: flex; align-items: center; gap: 8px; font-size: 15px; }
+.card h2::before { content: ""; width: 3px; height: 14px; border-radius: 2px; background: var(--gold-hi); }
+.chip { transition: background .15s, border-color .15s; }
+.chip[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+.seg button { transition: background .15s; }
+/* 상황판 탭: 한 덩어리 분할 단추 */
+.mtabs { gap: 2px !important; }
+html:not(.mobile) .mtabs, html.mobile .mtabs { background: var(--bg); }
+.mtabs .chip { border-radius: 9px; border-color: transparent; background: var(--soft); font-weight: 500; }
+html:not(.mobile) .mtabs .chip[aria-pressed="true"], html.mobile.sheet-open .mtabs .chip[aria-pressed="true"] { background: var(--panel); color: var(--ink); border-color: var(--line); box-shadow: 0 1px 3px rgba(0,0,0,.12); font-weight: 700; }
+/* 신의 권능: 고른 도구는 금빛 테 */
+html:not(.mobile) .tool { background: var(--glass); border-color: var(--glass-line); border-radius: 10px; backdrop-filter: blur(6px); }
+.tool[aria-pressed="true"], html:not(.mobile) .tool[aria-pressed="true"] { background: #13201e; border-color: var(--gold-hi); color: #f0d58a; box-shadow: 0 0 0 1px var(--gold-hi), 0 4px 14px rgba(0,0,0,.25); }
+.tool[aria-pressed="true"] span, html:not(.mobile) .tool[aria-pressed="true"] span { color: #e9dcb4; }
+.tool { border-radius: 10px; transition: border-color .15s, background .15s; }
+/* 지도 위 떠 있는 것들은 같은 유리판 */
+.zoom button, html:not(.mobile) .speed, .help, .fullhint, html:not(.mobile) #beast-row, html:not(.mobile) #radius-row { background: var(--glass); border-color: var(--glass-line); backdrop-filter: blur(6px); }
+.zoom button { border-radius: 10px; }
+.zoom button#zfit { font-size: 11px; white-space: nowrap; letter-spacing: -.02em; }
+html:not(.mobile) .speed .chip[aria-pressed="true"] { background: #f0d58a; color: #1b1406; }
+.help { animation: fadeout 9s forwards; }
+/* 도구 설명: 지도 위 가운데에 잠깐 */
+#tool-tip { position: absolute; left: 50%; top: 10px; transform: translateX(-50%); z-index: 6; margin: 0; max-width: min(520px, calc(100% - 140px)); width: max-content; padding: 5px 12px !important; border-radius: 999px; background: var(--glass) !important; color: #eef2ef !important; font-size: 12.5px; text-align: center; pointer-events: none; transition: opacity .4s; white-space: normal !important; min-height: 0 !important; }
+#tool-tip:empty, #tool-tip.fade { opacity: 0; }
+html.mobile #tool-tip { top: auto; bottom: 10px; max-width: calc(100% - 24px); font-size: 12px; }
+/* 창 */
+.modal { backdrop-filter: blur(3px); }
+.mbox { border-radius: 16px; }
+.mhead { padding-bottom: 8px; margin-bottom: 4px; border-bottom: 1px solid var(--line); }
+.mbox h4 { text-transform: none; color: var(--gold); }
+details.more { margin-top: 10px; border: 1px solid var(--line); border-radius: 10px; padding: 0 12px; background: var(--soft); }
+details.more summary { cursor: pointer; padding: 10px 0; font-weight: 700; font-size: 13px; color: var(--muted); }
+details.more[open] summary { border-bottom: 1px solid var(--line); }
+details.more .srow:last-child { border-bottom: 0; }
+.mfoot .primary, .slots button.primary { font-weight: 700; }
+.inst-apk { border-radius: 12px; }
+
+/* 휴대폰 머리띠: 제목·날짜 한 줄, 단추 다섯 개 한 줄 */
+html.mobile header { display: flex; flex-direction: column; align-items: stretch; gap: 6px; padding: 8px 8px 6px; margin-bottom: 8px; }
+html.mobile .brand { padding: 0 4px; }
+html.mobile .seal { width: 24px; height: 24px; font-size: 15px; border-radius: 6px; }
+html.mobile header h1 { font-size: 18px; }
+html.mobile .hright { display: contents; }
+html.mobile header .date { position: absolute; right: 16px; top: 12px; font-size: 13.5px !important; margin: 0; }
+html.mobile header { position: relative; }
+html.mobile .newbar { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; position: relative; }
+html.mobile .newbar > button { flex-direction: column; gap: 2px; padding: 5px 2px !important; min-height: 46px; font-size: 11.5px !important; background: rgba(255,255,255,.05); }
+html.mobile .newbar > button .ic { width: 18px; height: 18px; }
+html.mobile.newbar-open .newpop { left: 0; right: 0; top: calc(100% + 8px); display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+html.mobile .newpop .seedbox { grid-column: span 2; display: flex; min-width: 0; }
+html.mobile .newpop .seedbox input { flex: 1; width: auto; min-width: 0; min-height: 42px; }
+html.mobile .newpop #new-tribes, html.mobile .newpop #new-empty { grid-column: span 2; min-height: 44px; }
+html.mobile .newpop button { min-height: 42px; }
+html.mobile .tool:not([aria-pressed="true"]) { background: var(--panel); box-shadow: var(--shadow); }
+html.mobile .speed .chip { border-radius: 10px; }
+html.mobile .mapwrap { border-radius: 14px; border-color: transparent; box-shadow: 0 6px 20px rgba(0,0,0,.18); }
+html.mobile .side { border-radius: 18px 18px 0 0; }
+html.mobile .side::before { content: ""; display: block; width: 36px; height: 4px; border-radius: 2px; background: var(--line); margin: 6px auto 0; }
