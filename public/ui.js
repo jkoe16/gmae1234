@@ -16,10 +16,12 @@ function resetView() { view.s = view.fit * 2.5 * ZS; const c = Sim.ll(127.2, 37.
 let IS_MOBILE = false, curTab = 'status';
 function mobileTab(t) { if (t) curTab = t; if (t === 'sel' && !IS_MOBILE && document.documentElement.classList.contains('drawer-off') && !document.fullscreenElement && !document.documentElement.classList.contains('fullmap')) document.documentElement.classList.remove('drawer-off'); document.querySelectorAll('#mtabs [data-mt]').forEach(b => b.setAttribute('aria-pressed', b.dataset.mt === curTab ? 'true' : 'false')); document.querySelectorAll('.side > .card').forEach(c => c.classList.toggle('on', c.dataset.pane === curTab)); }
 function applyMobile() { const m = innerWidth <= 900 || (matchMedia('(pointer: coarse)').matches && innerWidth < 1100); IS_MOBILE = m; document.documentElement.classList.toggle('mobile', m); mobileTab(); }
+// 프레임 지키기: 화면이 버거우면 그리는 해상도를 자동으로 낮췄다가, 여유가 생기면 다시 올린다 (dynScale 0.5~1)
+let dynScale = 1;
 function resize(force) {
   applyMobile();
   const r = vp.getBoundingClientRect(); if (r.width < 10 || r.height < 10) return;
-  const dp = window.devicePixelRatio || 1; view.dpr = [0.75, Math.min(1, dp), Math.min(1.5, dp), Math.min(3, dp)][cfg.res] || 1; view.cw = r.width; view.ch = r.height;
+  const dp = window.devicePixelRatio || 1; view.dpr = ([0.75, Math.min(1, dp), Math.min(1.5, dp), Math.min(3, dp)][cfg.res] || 1) * (cfg.auto ? dynScale : 1); view.cw = r.width; view.ch = r.height;
   cv.width = Math.round(r.width * view.dpr); cv.height = Math.round(r.height * view.dpr);
   const oldFit = view.fit; view.fit = Math.min(r.width / CW, r.height / CH);
   if (!view.init) { resetView(); view.init = true; } else { view.s *= view.fit / oldFit; }
@@ -41,6 +43,7 @@ const SET_ROWS = [
   ['tint', '날씨·계절 색', [[0, '끔'], [1, '켬']]],
   ['terr', '영토 색칠', [[0, '끔'], [1, '켬']]],
   ['smooth', '부드러운 확대', [[0, '끔'], [1, '켬']]],
+  ['auto', '프레임 지키기', [[1, '켬'], [0, '끔']]],
   ['showFps', 'FPS 표시', [[0, '끔'], [1, '켬']]]
 ];
 const PRESETS = {
@@ -49,7 +52,7 @@ const PRESETS = {
   high: { fps: 120, res: 3, terrain: 6, fx: 2, detail: 1, labels: 2, fire: 1, tint: 1, terr: 1, smooth: 1 }
 };
 const IS_TOUCH = matchMedia('(pointer: coarse)').matches;
-function defaultCfg() { return Object.assign({ preset: IS_TOUCH ? 'mid' : 'high', showFps: 0, vMaster: 0.7, vBgm: 0.5, vSfx: 0.7 }, PRESETS[IS_TOUCH ? 'mid' : 'high']); }
+function defaultCfg() { return Object.assign({ preset: IS_TOUCH ? 'mid' : 'high', showFps: 0, auto: 1, vMaster: 0.7, vBgm: 0.5, vSfx: 0.7 }, PRESETS[IS_TOUCH ? 'mid' : 'high']); }
 let cfg = defaultCfg();
 try { const sv = JSON.parse(localStorage.getItem('wbx-settings') || 'null'); if (sv && typeof sv === 'object') cfg = Object.assign(defaultCfg(), sv); } catch (e) {}
 if (![3, 4, 6].includes(cfg.terrain)) cfg.terrain = cfg.terrain > 6 ? 6 : 4;
@@ -60,7 +63,8 @@ function saveCfg() { try { localStorage.setItem('wbx-settings', JSON.stringify(c
 function matchPreset() { for (const k in PRESETS) { const p = PRESETS[k]; if (Object.keys(p).every(q => p[q] === cfg[q])) return k; } return 'custom'; }
 function applyCfg(changed) {
   if (!changed || changed.includes('terrain')) { if (TK !== tkFor(cfg.terrain)) { TK = tkFor(cfg.terrain); renderTerrain(); } }
-  if (!changed || changed.includes('res')) resize(true);
+  if (changed && changed.includes('auto')) dynScale = 1;
+  if (!changed || changed.includes('res') || changed.includes('auto')) resize(true);
   $('fpsbox').hidden = !cfg.showFps;
   applyVolume(); saveCfg(); renderSettings();
 }
@@ -975,8 +979,17 @@ function tick(now) {
   // 모니터 주사율보다 자주 그려 봐야 화면에 보이지 않고 렉만 생긴다: 타이머 돌리기는 '무제한'일 때만
   const cap = cfg.fps, useTimer = cap === 0, minDt = cap && cap < rafHz - 5 ? 1000 / cap : 0;
   if (now - lastDraw >= minDt - 1.5) { lastDraw = now; loop(now); fpsN++; }
-  if (now - fpsT >= 1000) { if (cfg.showFps) $('fpsbox').textContent = Math.round(fpsN * 1000 / (now - fpsT)) + ' FPS'; fpsN = 0; fpsT = now; }
+  if (now - fpsT >= 1000) { const fps = fpsN * 1000 / (now - fpsT); if (cfg.showFps) $('fpsbox').textContent = Math.round(fps) + ' FPS' + (cfg.auto && dynScale < 0.99 ? ' · 해상도 ' + Math.round(dynScale * 100) + '%' : ''); fpsN = 0; fpsT = now; guardFps(fps, cap); }
   if (useTimer) setTimeout(tick, 0); else requestAnimationFrame(tick);
+}
+// 초당 프레임이 목표의 75% 아래로 3초 이어지면 해상도를 한 단계 낮추고, 목표의 92% 위로 10초 이어지면 한 단계 올린다
+let fpsLowN = 0, fpsHighN = 0;
+function guardFps(fps, cap) {
+  if (!cfg.auto || document.hidden) { fpsLowN = fpsHighN = 0; return; }
+  const target = Math.min(60, rafHz || 60, cap || 240);
+  if (fps < target * 0.75) { fpsLowN++; fpsHighN = 0; } else if (fps > target * 0.92) { fpsHighN++; fpsLowN = 0; } else { fpsLowN = 0; fpsHighN = 0; }
+  if (fpsLowN >= 3 && dynScale > 0.5) { dynScale = Math.max(0.5, +(dynScale * 0.8).toFixed(3)); fpsLowN = 0; resize(true); }
+  else if (fpsHighN >= 10 && dynScale < 1) { dynScale = Math.min(1, +(dynScale * 1.15).toFixed(3)); fpsHighN = 0; resize(true); }
 }
 function measureHz(cb) { let n = 0, t0 = 0; function f(t) { if (!t0) t0 = t; if (++n < 31) requestAnimationFrame(f); else { rafHz = Math.round(30000 / (t - t0)); cb(); } } requestAnimationFrame(f); }
 // 프레임마다 어디에 시간이 드는지 적어 두는 기록 (최근 600프레임). 렉을 찾을 때 콘솔에서 KWB_PERF.report()로 본다

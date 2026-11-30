@@ -138,6 +138,8 @@ function econ(s) {
 // 고을 수가 상한에 가까운데 이주하려는 고을이 있으면, 나라 안쪽(적 고을이 멀리 있는 곳)의 작은 고을을 가까운 큰 고을에 합친다.
 // 그렇게 빈 자리에 변경의 새 고을이 들어선다. (예전엔 상한에 닿으면 빈 땅이 남아 있어도 확장이 뚝 끊겼다)
 const MERGE_R = 8, MERGE_SAFE = 16;
+// 이보다 먼 고을은 합병 상대도, 위협도 아니므로 거리 계산 전에 건너뛴다 (결과는 같고 훨씬 빠르다)
+const MERGE_FAR = Math.max(MERGE_R, MERGE_SAFE) + 1;
 function mergeStep() {
   const want = Math.min(4, Math.floor((S.capHit || 0) / 3)); S.capHit = 0;
   if (!want || S.sets.size < SET_CAP - 40) return;
@@ -149,7 +151,7 @@ function mergeStep() {
     const F = S.facs.get(a.fid); if (!F) continue;
     let host = null, hd = MERGE_R, safe = true;
     for (const o of arr) {
-      if (o === a) continue; const d = Math.hypot(o.x - a.x, o.y - a.y);
+      if (o === a) continue; const ox = o.x - a.x, oy = o.y - a.y; if (ox > MERGE_FAR || ox < -MERGE_FAR || oy > MERGE_FAR || oy < -MERGE_FAR) continue; const d = Math.hypot(ox, oy);
       if (o.fid !== a.fid) { if (d < MERGE_SAFE && (F.war[o.fid] || o.fid === S.bid)) { safe = false; break; } continue; }
       if (o.comp === a.comp && !o.outpost && o.pop > a.pop && d < hd) { hd = d; host = o; }
     }

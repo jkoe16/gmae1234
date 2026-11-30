@@ -361,7 +361,7 @@ function stepToward(a, tx, ty, v) {
 function updateArmies(dt) {
   for (const a of S.armies) {
     const F0 = S.facs.get(a.fid);
-    let near = null, nd = a.state === 'blockade' ? 14 : 6.5; for (const s of (S.byFac.get(a.fid) || [])) { const d = dist(a, s); if (d < nd) { nd = d; near = s; } }
+    let near = null, nd = a.state === 'blockade' ? 14 : 6.5; for (const s of (S.byFac.get(a.fid) || [])) { const ex = s.x - a.x, ey = s.y - a.y; if (ex > nd || ex < -nd || ey > nd || ey < -nd) continue; const d = Math.hypot(ex, ey); if (d < nd) { nd = d; near = s; } }
     if (a.fid === S.bid) { a.supply = 100; }
     else if (near && near.food > 15 && !near.cut) { if ((a.eq || 100) < (a.eqMax || 100) && F0 && (F0.treasury || 0) > 10) { a.eq = Math.min(a.eqMax || 100, (a.eq || 100) + 1.5 * dt); F0.treasury -= 0.004 * a.size * dt; } a.supply = Math.min(100, a.supply + 4 * dt); a.morale = Math.min(100, a.morale + 1.5 * dt); }
     else {

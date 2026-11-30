@@ -159,21 +159,30 @@ function seaJobPush(i, d) {
 // 일감을 pops칸만큼 이어서 잰다. 다 쟀으면 바닷길 그림을 만들어 기억해 두고 일감을 비운다
 function seaJobStep(pops) {
   if (!SJ) return;
-  const J = SJ, D = SJ_D, TCH = SJ_T, HD = SJ_HD, HI = SJ_HI, OC = T.ocean, SD = T.sdist;
+  const J = SJ, D = SJ_D, TCH = SJ_T, OC = T.ocean, SD = T.sdist;
+  let HD = SJ_HD, HI = SJ_HI, n = J.n, nt = J.nt, stopAt = J.stopAt, x0 = J.x0, y0 = J.y0, x1 = J.x1, y1 = J.y1;
+  const ci = J.ci, minLim = J.minLim;
   let done = false;
   while (pops-- > 0) {
-    if (J.n <= 0) { done = true; break; }
-    const d = HD[0]; if (d > J.stopAt) { done = true; break; }
-    const i = HI[0]; J.n--; { const ld = HD[J.n], li = HI[J.n]; let k = 0; for (;;) { let c = 2 * k + 1; if (c >= J.n) break; if (c + 1 < J.n && HD[c + 1] < HD[c]) c++; if (HD[c] >= ld) break; HD[k] = HD[c]; HI[k] = HI[c]; k = c; } HD[k] = ld; HI[k] = li; }
+    if (n <= 0) { done = true; break; }
+    const d = HD[0]; if (d > stopAt) { done = true; break; }
+    const i = HI[0]; n--; { const ld = HD[n], li = HI[n]; let k = 0; for (;;) { let c = 2 * k + 1; if (c >= n) break; if (c + 1 < n && HD[c + 1] < HD[c]) c++; if (HD[c] >= ld) break; HD[k] = HD[c]; HI[k] = HI[c]; k = c; } HD[k] = ld; HI[k] = li; }
     if (d > D[i]) continue;
-    const x = i % W, y = (i / W) | 0; if (x < J.x0) J.x0 = x; if (x > J.x1) J.x1 = x; if (y < J.y0) J.y0 = y; if (y > J.y1) J.y1 = y;
-    if (i === J.ci) J.stopAt = Math.max(d + 2, J.minLim);
+    const x = i % W, y = (i / W) | 0; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
+    if (i === ci) stopAt = Math.max(d + 2, minLim);
     const ec = SD[i] <= 1 ? 0.6 : 0;
-    for (let q = 0; q < 8; q++) { const dx = NBX[q], dy = NBY[q], jx = x + dx, jy = y + dy; if (jx < 0 || jy < 0 || jx >= W || jy >= H) continue; const j = jy * W + jx; if (!OC[j]) continue; if (dx && dy && (!OC[y * W + jx] || !OC[jy * W + x])) continue; const nd = d + NBC[q] + ec; if (nd < D[j]) { if (D[j] >= 1e9) TCH[J.nt++] = j; D[j] = nd; seaJobPush(j, nd); } }
+    for (let q = 0; q < 8; q++) {
+      const dx = NBX[q], dy = NBY[q], jx = x + dx, jy = y + dy; if (jx < 0 || jy < 0 || jx >= W || jy >= H) continue; const j = jy * W + jx; if (!OC[j]) continue; if (dx && dy && (!OC[y * W + jx] || !OC[jy * W + x])) continue;
+      const nd = d + NBC[q] + ec;
+      if (nd < D[j]) { if (D[j] >= 1e9) TCH[nt++] = j; D[j] = nd;
+        if (n >= HD.length) { const a2 = new Float32Array(HD.length * 2), b2 = new Int32Array(HI.length * 2); a2.set(HD); b2.set(HI); SJ_HD = HD = a2; SJ_HI = HI = b2; }
+        let k = n++; while (k > 0) { const p = (k - 1) >> 1; if (HD[p] <= nd) break; HD[k] = HD[p]; HI[k] = HI[p]; k = p; } HD[k] = nd; HI[k] = j; }
+    }
   }
+  J.n = n; J.nt = nt; J.stopAt = stopAt; J.x0 = x0; J.y0 = y0; J.x1 = x1; J.y1 = y1;
   if (!done) return;
   const full = J.n === 0 || J.stopAt === Infinity, lim = full ? Infinity : J.stopAt;
-  const { x0, y0 } = J, w = Math.max(1, J.x1 - x0 + 1), h = Math.max(1, J.y1 - y0 + 1), Q = new Uint16Array(w * h).fill(SEA_FAR);
+  const w = Math.max(1, x1 - x0 + 1), h = Math.max(1, y1 - y0 + 1), Q = new Uint16Array(w * h).fill(SEA_FAR);
   for (let k = 0; k < J.nt; k++) { const i = TCH[k], v = D[i]; if (v <= lim && v < 8000) { const x = i % W - x0, y = ((i / W) | 0) - y0; if (x >= 0 && y >= 0 && x < w && y < h) Q[y * w + x] = Math.round(v * 8); } D[i] = 1e9; }
   const F = { x0, y0, w, h, Q, lim, full }, key = J.ti;
   const prev = SEA.get(key); if (prev) seaCells -= prev.Q.length;
