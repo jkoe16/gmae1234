@@ -258,8 +258,29 @@ html.fullmap #vp .zoom, html.fullmap #vp .fpsbox { right: 10px; }
 .fullhint { position: absolute; left: 50%; top: 12px; transform: translateX(-50%); background: rgba(12,22,26,.8); color: #e6efec; font-size: 12px; padding: 4px 10px; border-radius: 6px; pointer-events: none; display: none; }
 #vp:fullscreen .fullhint, html.fullmap .fullhint { display: block; animation: fadeout 4s forwards; }
 @keyframes fadeout { 0%, 70% { opacity: 1; } 100% { opacity: 0; } }
+/* 로딩 화면: 지형을 만드는 동안 보여 준다 */
+.boot { position: fixed; inset: 0; z-index: 100; display: flex; align-items: center; justify-content: center; background: radial-gradient(ellipse at 50% 40%, #1d4a63 0%, #0f2a3a 60%, #0a1c27 100%); color: #e9f1ee; transition: opacity .35s ease; }
+.boot.done { opacity: 0; pointer-events: none; }
+.boot-in { text-align: center; padding: 24px; max-width: 360px; }
+.boot-mark { font-family: var(--font-display); font-size: 56px; line-height: 1; color: #f0d58a; text-shadow: 0 0 24px rgba(240,213,138,.35); animation: bootpulse 1.6s ease-in-out infinite; }
+.boot h2 { font-family: var(--font-display); font-size: 24px; margin: 12px 0 6px; color: #f3f6f4; }
+.boot p { margin: 0; font-size: 14px; color: #c4d6d0; min-height: 1.5em; }
+.boot .boot-tip { margin-top: 12px; font-size: 12px; color: #8fa9a2; }
+.boot-bar { position: relative; width: 220px; height: 4px; margin: 14px auto 0; background: rgba(255,255,255,.12); border-radius: 2px; overflow: hidden; }
+.boot-bar i { position: absolute; top: 0; bottom: 0; left: 0; width: 40%; background: linear-gradient(90deg, transparent, #f0d58a, transparent); animation: bootbar 1.1s ease-in-out infinite; will-change: transform; }
+/* transform만 움직여야 지형을 만드느라 화면이 바쁠 때도 막대가 멈추지 않는다 */
+@keyframes bootbar { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
+@keyframes bootpulse { 0%, 100% { opacity: .75; transform: scale(1); } 50% { opacity: 1; transform: scale(1.06); } }
+@media (prefers-reduced-motion: reduce) { .boot-mark, .boot-bar i { animation: none; } .boot-bar i { transform: translateX(75%); } }
 </style>
 
+<div class="boot" id="boot" role="status" aria-live="polite"><div class="boot-in">
+  <div class="boot-mark" aria-hidden="true">天</div>
+  <h2>한반도 월드박스</h2>
+  <p id="boot-msg">세계를 여는 중…</p>
+  <div class="boot-bar" aria-hidden="true"><i></i></div>
+  <p class="boot-tip">처음 열 때는 동북아 땅을 빚느라 몇 초 걸립니다.</p>
+</div></div>
 <div class="wrap">
   <header>
     <div>
@@ -345,8 +366,9 @@ html.fullmap #vp .zoom, html.fullmap #vp .fpsbox { right: 10px; }
 <script>
 const Sim = (function () {
 'use strict';
-// 지도 범위: 서쪽(중원)은 그대로 두고, 동쪽은 홋카이도·사할린까지, 북쪽은 흑룡강까지, 남쪽은 류큐 열도까지. 한 칸이 차지하는 경위도 크기는 예전 그대로다.
-const GEO = { LON0: 120.4, LON1: 146.0, LAT0: 51.0, LAT1: 25.9 };
+// 지도 범위: 서쪽(중원)은 그대로 두고, 동쪽은 홋카이도 동쪽 끝까지, 북쪽은 흑룡강 하류 바로 위까지, 남쪽은 아마미 제도까지.
+// (예전엔 오키나와까지 넣느라 남쪽 태평양·동중국해가 지나치게 넓었다. 가장자리의 빈 바다를 잘라냈다) 한 칸이 차지하는 경위도 크기는 예전 그대로다.
+const GEO = { LON0: 120.4, LON1: 145.8, LAT0: 50.6, LAT1: 27.4 };
 const SC = 1.5; const W = Math.round(128 * SC * (GEO.LON1 - GEO.LON0) / 7.4), H = Math.round(221 * SC * (GEO.LAT0 - GEO.LAT1) / 10.1);
 const SEASON_LEN = 3.0;
 const RANKS = ['부족', '마을', '연맹', '왕국'];
@@ -405,9 +427,8 @@ const EZO = [
   toXY([[141.94, 45.52], [142.5, 45.0], [143.2, 44.5], [144.27, 44.02], [144.8, 44.0], [145.33, 44.35], [145.1, 43.8], [145.58, 43.33], [145.0, 43.0], [144.38, 42.98], [143.6, 42.6], [143.25, 41.93], [142.5, 42.2], [141.6, 42.63], [140.97, 42.32], [140.38, 42.5], [140.58, 42.1], [141.15, 41.8], [140.73, 41.75], [140.2, 41.4], [140.1, 41.9], [139.85, 42.45], [139.9, 42.75], [140.45, 43.38], [141.0, 43.2], [141.35, 43.25], [141.4, 43.6], [141.65, 43.95], [141.67, 45.0], [141.67, 45.4]]),
   toXY([[141.95, 45.9], [141.85, 46.6], [142.05, 47.5], [142.1, 48.5], [142.05, 49.3], [142.15, 50.2], [142.15, 51.0], [142.1, 51.6], [143.3, 51.6], [143.25, 50.6], [143.05, 49.7], [144.6, 48.65], [143.3, 49.0], [142.65, 48.0], [142.95, 47.2], [143.05, 46.6], [143.4, 46.05], [142.85, 46.55], [142.45, 46.65], [142.2, 46.15]])
 ];
-// 류큐 열도: 오키나와 · 아마미 · 도쿠노섬
+// 류큐 열도 북쪽: 아마미 · 도쿠노섬 (오키나와는 지도 남쪽 끝 밖)
 const RYUKYU = [
-  toXY([[127.65, 26.1], [127.85, 26.15], [128.0, 26.45], [128.35, 26.85], [128.2, 26.92], [127.85, 26.55], [127.7, 26.3]]),
   toXY([[129.15, 28.25], [129.4, 28.05], [129.7, 28.4], [129.5, 28.52], [129.25, 28.42]]),
   toXY([[128.9, 27.7], [129.05, 27.7], [129.05, 27.9], [128.92, 27.9]])
 ];
@@ -503,7 +524,7 @@ const RAWGAZ = [
 ['후지산',138.73,35.36,'m'],['하쿠산',136.77,36.15,'m'],['기소강',137.1,35.45,'r'],['시나노강',138.5,37.0,'r'],['도네강',139.9,36.0,'r'],['기타카미강',141.1,39.2,'r'],
 ['마쓰마에',140.1,41.45,'c'],['오시마',140.65,41.95,'c'],['이시카리',141.4,43.2,'c'],['시리베시',140.5,42.9,'c'],['히다카',142.6,42.4,'c'],['도카치',143.2,42.9,'c'],['구시로',144.38,43.0,'c'],['네무로',145.4,43.35,'c'],['시레토코',145.0,44.1,'c'],['아바시리',144.2,44.0,'c'],['소야',141.9,45.3,'c'],['가미카와',142.4,43.8,'c'],['루모이',141.7,44.0,'c'],['다이세쓰',142.85,43.66,'m'],['이시카리강',142.0,43.35,'r'],
 ['아니와',142.65,46.7,'c'],['가라후토',142.75,47.4,'c'],['시쿠카',142.9,49.2,'c'],['노테',142.2,48.4,'c'],['니브흐',142.5,50.7,'c'],
-['류큐',127.7,26.2,'c'],['나키진',127.95,26.68,'c'],['아마미',129.45,28.3,'c'],['도쿠노',128.98,27.8,'c'],['다네가',130.95,30.6,'c'],['야쿠',130.5,30.42,'c'],
+['아마미',129.45,28.3,'c'],['도쿠노',128.98,27.8,'c'],['다네가',130.95,30.6,'c'],['야쿠',130.5,30.42,'c'],
 ['흑수',133.5,48.2,'c'],['불열',131.0,47.0,'c'],['월희',135.8,47.0,'c'],['철리',129.5,46.6,'c'],['실위',124.5,49.5,'c'],['백력',135.05,48.4,'c'],['누르간',137.0,50.5,'c'],['흑룡',127.6,50.1,'c'],['오라',126.8,47.6,'c'],['눈강',124.8,47.8,'c'],['대흥안령',121.5,49.0,'m'],['소흥안령',129.0,48.6,'m'],['부레야',133.6,50.3,'m'],['흑룡강',130.6,48.9,'r'],['우수리강',134.0,46.4,'r']
 ];
 let GAZ = null; const KIND = {};
@@ -791,7 +812,7 @@ function init(seed, preset, wseed) {
       // 넓어진 왜 땅과 연해주 동쪽
       [130.75, 32.8], [131.4, 32.1], [130.4, 31.6], [132.75, 35.33], [133.9, 34.7], [134.7, 34.85], [135.6, 34.6], [132.8, 33.8], [134.2, 34.15], [133.5, 33.6], [134.5, 44.0],
       // 혼슈 중부·동부, 에조·사할린, 류큐, 만주 북부·흑룡강
-      [136.9, 35.2], [138.1, 36.2], [139.6, 35.85], [138.9, 37.5], [140.4, 36.45], [141.1, 39.6], [140.2, 38.6], [141.45, 43.1], [143.2, 42.9], [142.75, 47.2], [127.75, 26.3], [127.5, 49.8], [130.4, 46.9], [135.0, 48.3]];
+      [136.9, 35.2], [138.1, 36.2], [139.6, 35.85], [138.9, 37.5], [140.4, 36.45], [141.1, 39.6], [140.2, 38.6], [141.45, 43.1], [143.2, 42.9], [142.75, 47.2], [129.42, 28.3], [127.5, 49.8], [130.4, 46.9], [135.0, 48.3]];
     for (const [lon, lat] of starts) {
       const [x, y] = ll(lon, lat);
       const site = findSite(x, y, 0, 3, { sep: 4, fert: 0.3 }) || findSite(x, y, 0, 6, { sep: 4, fert: 0.2 });
@@ -874,7 +895,7 @@ function defend(s) {
   const f = S.facs.get(s.fid); const men = s.pop * 0.28;
   const wm = 1 + 0.7 * s.wall; const hz = (f && f.rank === 3 && f.gov === 'clan') ? 1.25 : 1;
   // 교두보: 바다를 건너 갓 빼앗은 고을은 상륙군이 목책을 두르고 버틴다 (증원이 닿을 때까지)
-  const bh = (s.bh && s.bh.fid === s.fid && S.clock < s.bh.until) ? 1.6 : 1;
+  const bh = (s.bh && s.bh.fid === s.fid && S.clock < s.bh.until) ? 1.5 : 1;
   return bh * (s.terrM || 1) * (ft(f, 'build') ? 1.1 : 1) * (f ? equip(f) : 1) * (0.55 + 0.45 * (s.morale == null ? 1 : s.morale / 100)) * ((men + s.garrison) * wm * hz * (1 + 0.12 * s.bar) + s.arrows * 0.6 * (s.wall > 0 ? 1.2 : 0.6) * (1 + 0.2 * s.tower));
 }
 const WALL_POP = [18, 45, 100], WALL_COST = [50, 150, 400];
@@ -1177,8 +1198,9 @@ function facStep(f) {
   for (const k in f.hostile) { f.hostile[k]--; if (f.hostile[k] <= 0) delete f.hostile[k]; }
   let r = (f.n >= 2 || maxPop >= 40) ? 1 : 0;
   if (f.n >= 3 && f.pop >= 130) r = 2;
-  if (f.n >= 6 && f.pop >= 380) r = 3;
-  if (f.rank === 3 && f.n >= 4 && f.pop >= 250) r = 3;
+  // 왕국: 땅이 넓어져 세력마다 고을이 많아졌으므로 문턱을 높인다 (예전 6곳·380명이면 세력 대부분이 왕국이 되었다. 점검해 보니 8곳·520명도 세력 3곳 중 2곳이 왕국이었다)
+  if (f.n >= 12 && f.pop >= 800) r = 3;
+  if (f.rank === 3 && f.n >= 8 && f.pop >= 520) r = 3;
   else if (f.rank === 2 && f.n >= 2 && f.pop >= 90 && r < 2) r = 2;
   const prev = f.rank;
   if (r !== prev) {
@@ -1644,7 +1666,7 @@ function battleCore(a, t) {
       steleConquered(t, F);
       addXp(a, 15); const old = TF; if (t.capital || t.castle || t.pop >= 60) { deed(F, setName(t) + ' 함락'); deed(old, setName(t) + '을(를) 잃음'); } if (F.king) F.king.conq = (F.king.conq || 0) + 1; if (old && old.king) old.king.lost = (old.king.lost || 0) + 1; const wasCap = t.capital; t.fid = a.fid; t.garrison += a.size * 0.4; a.size *= 0.6; t.fear = 0; t.pop *= gt(a.cmd, 'cruel') ? 0.7 : 0.85; if (gt(a.cmd, 'cruel') && old) old.loyalty = Math.max(0, old.loyalty - 5); t.cd = 4; t.morale = 50; S.dirty = true;
       // 바다를 건너온 군대가 빼앗은 고을: 돌아갈 길이 없으니 대부분 성에 남아 지키고, 본국은 상륙선으로 증원군을 보낸다
-      if (a.landed && !setsOf(F).some(o => o !== t && o.comp === t.comp)) { t.garrison += a.size * 0.5; a.size *= 0.5; t.morale = 75; t.bh = { fid: a.fid, until: S.clock + 60 }; F.reinf = { tid: t.id, until: S.clock + 150, sent: 0 }; F.navEscort = { id: t.id, t: S.clock }; opLog(opOf(a) || { notes: [] }, F.base + '이(가) ' + setName(t) + '에 교두보를 세웠다. 상륙군이 목책을 두르고 버티는 사이 본국이 증원군을 실어 나른다.'); }
+      if (a.landed && !setsOf(F).some(o => o !== t && o.comp === t.comp)) { t.garrison += a.size * 0.5; a.size *= 0.5; t.morale = 75; t.bh = { fid: a.fid, until: S.clock + 90 }; F.reinf = { tid: t.id, until: S.clock + 150, sent: 0 }; F.navEscort = { id: t.id, t: S.clock }; opLog(opOf(a) || { notes: [] }, F.base + '이(가) ' + setName(t) + '에 교두보를 세웠다. 상륙군이 목책을 두르고 버티는 사이 본국이 증원군을 실어 나른다.'); }
       log(F.base + '의 ' + who + '이(가) ' + setName(t) + '을(를) 점령했다.', 'war');
       if (t.capital || t.castle || t.pop >= 60 || bigSiege) news('fall', setName(t) + ' 함락', F.base + '의 ' + who + '이(가) ' + (old ? old.base + '의 ' : '') + setName(t) + '을(를) 함락시켰다.', t.x, t.y);
       if (old) { old.loyalty = Math.max(0, old.loyalty - 6); if (wasCap && old.rank === 3 && old.king && rnd() < 0.35) kingFall(old, '도성 ' + setName(t) + '이(가) 함락될 때 성을 지키다 죽었다', '도성 함락 때 순국 · ' + setName(t)); }
@@ -2570,6 +2592,8 @@ const SHIPS = {
   war: { name: '판옥선', cost: 520, time: 7, hp: 150, spd: 2.7, up: 8 },
   land: { name: '상륙선', cost: 380, time: 6, hp: 100, spd: 2.5, up: 5, cap: 70 }
 };
+const SHIP_CAP = 45;
+function shipsBuilding() { let n = 0; for (const o of S.sets.values()) if (o.shipBuild) n++; return n; }
 function shipsOf(fid, type) { let n = 0; for (const sh of S.ships) if (sh.fid === fid && (!type || sh.type === type)) n += sh.hulls || 1; return n; }
 // --- 함대: 판옥선이 한 포구에 3척 이상 모이면 하나의 함대로 묶고, 가장 뛰어난 수군 장수를 총사령관으로 세운다 ---
 // 배 하나하나를 따로 움직이지 않으니 배가 지나치게 많아지지 않고(길찾기·그리기 부담도 준다), 해전에서는 함대 전체가 한 몸으로 싸운다.
@@ -2631,11 +2655,12 @@ function navyFac(f, sets) {
       }
       continue;
     }
-    if (S.ships.length >= 40 || S.season !== 1) continue;
+    // 배 상한은 짓고 있는 배까지 세어야 한다 (예전엔 여러 조선소가 동시에 지어 40척 상한을 넘어 80척까지 늘었다)
+    if (S.season !== 1 || S.ships.length + shipsBuilding() >= SHIP_CAP) continue;
     const yards = sets.filter(o => o.yard).length; const war = Object.keys(f.war).length > 0;
     const isl = sets.filter(o => o.comp !== T.mainComp).length > sets.length / 2; f.island = isl;
     const wantL = (f.wantLand || 0) >= S.year, wantC = (f.colonyWant || 0) >= S.year;
-    const lim = { trade: 1 + yards + (ft(f, 'sea') ? 1 : 0), war: 3 * yards + (isl ? 1 : 0) + (ft(f, 'sea') ? 1 : 0), land: yards + 1 + (isl ? 1 : 0) + (wantL ? 2 : 0) + (f.reinf ? 1 : 0) };
+    const lim = { trade: 1 + yards + (ft(f, 'sea') ? 1 : 0), war: 3 * yards + (isl ? 1 : 0) + (ft(f, 'sea') ? 1 : 0), land: yards + 1 + (isl ? 1 : 0) + (wantL ? 1 : 0) + (f.reinf ? 1 : 0) }; // 상륙선이 놀면서 쌓이지 않게 (점검 때 25척까지 쌓였다)
     let type = null;
     if (war && wantL && shipsOf(f.id, 'land') < lim.land && f.treasury >= SHIPS.land.cost * 1.3) type = 'land'; // 상륙 작전에 배가 모자란다
     else if (war && shipsOf(f.id, 'war') < lim.war && f.treasury >= SHIPS.war.cost * 1.6) type = 'war';
@@ -3198,7 +3223,7 @@ function resize(force) {
 function zoomAt(mx, my, f) { const ns = clamp(view.s * f, view.fit * 0.55, view.fit * 5.5 * ZS); const k = ns / view.s; view.x = mx - (mx - view.x) * k; view.y = my - (my - view.y) * k; view.s = ns; clampView(); }
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const ZS = Sim.H / 221;
-const GEO = [['백두산', 128.08, 42.06, 'm'], ['관모봉', 129.2, 41.8, 'm'], ['개마고원', 127.4, 40.85, 'm'], ['묘향산', 126.2, 40.05, 'm'], ['금강산', 128.15, 38.7, 'm'], ['설악산', 128.47, 38.17, 'm'], ['오대산', 128.6, 37.85, 'm'], ['태백산', 128.92, 37.15, 'm'], ['소백산', 128.48, 37.0, 'm'], ['속리산', 127.87, 36.59, 'm'], ['덕유산', 127.75, 35.91, 'm'], ['지리산', 127.73, 35.39, 'm'], ['한라산', 126.53, 33.42, 'm'], ['압록강', 125.4, 40.48, 'r'], ['두만강', 129.6, 42.38, 'r'], ['대동강', 125.95, 39.25, 'r'], ['청천강', 125.9, 39.75, 'r'], ['한강', 127.0, 37.62, 'r'], ['임진강', 127.0, 37.95, 'r'], ['금강', 127.0, 36.32, 'r'], ['낙동강', 128.55, 35.75, 'r'], ['영산강', 126.75, 35.1, 'r'], ['섬진강', 127.55, 35.25, 'r'], ['남강', 128.05, 35.3, 'r'], ['요하', 122.6, 41.5, 'r'], ['송화강', 126.5, 44.6, 'r'], ['목단강', 129.45, 45.1, 'r'], ['혼강', 125.8, 41.65, 'r'], ['천산', 123.0, 40.65, 'm'], ['장광재령', 128.6, 44.35, 'm'], ['완다산', 131.4, 45.35, 'm'], ['만주 벌판', 124.3, 44.0, 'p'], ['요동', 122.9, 40.2, 'p'], ['연해주', 131.6, 44.6, 'p'], ['대마도', 129.36, 34.62, 'p'], ['규슈', 130.8, 33.2, 'p'], ['시코쿠', 133.6, 33.75, 'p'], ['혼슈', 139.2, 36.9, 'p'], ['기내', 135.75, 34.85, 'p'], ['에조', 142.8, 43.4, 'p'], ['가라후토', 142.6, 48.6, 'p'], ['류큐', 128.1, 27.1, 'p'], ['흑룡강', 131.5, 49.6, 'p'], ['울릉도', 130.87, 37.66, 'p'], ['독도', 131.87, 37.36, 'p'], ['후지산', 138.73, 35.42, 'm'], ['대흥안령', 121.6, 49.2, 'm'], ['산동', 121.45, 37.12, 'p'], ['탐라', 126.55, 33.62, 'p']].map(g => { const p = Sim.ll(g[1], g[2]); return [g[0], p[0], p[1], g[3]]; }).concat(Sim.GEO_LAKES.map(l => { const p = Sim.ll(l[1], l[2]); return [l[0], p[0], p[1] + 1.8, 'l']; }));
+const GEO = [['백두산', 128.08, 42.06, 'm'], ['관모봉', 129.2, 41.8, 'm'], ['개마고원', 127.4, 40.85, 'm'], ['묘향산', 126.2, 40.05, 'm'], ['금강산', 128.15, 38.7, 'm'], ['설악산', 128.47, 38.17, 'm'], ['오대산', 128.6, 37.85, 'm'], ['태백산', 128.92, 37.15, 'm'], ['소백산', 128.48, 37.0, 'm'], ['속리산', 127.87, 36.59, 'm'], ['덕유산', 127.75, 35.91, 'm'], ['지리산', 127.73, 35.39, 'm'], ['한라산', 126.53, 33.42, 'm'], ['압록강', 125.4, 40.48, 'r'], ['두만강', 129.6, 42.38, 'r'], ['대동강', 125.95, 39.25, 'r'], ['청천강', 125.9, 39.75, 'r'], ['한강', 127.0, 37.62, 'r'], ['임진강', 127.0, 37.95, 'r'], ['금강', 127.0, 36.32, 'r'], ['낙동강', 128.55, 35.75, 'r'], ['영산강', 126.75, 35.1, 'r'], ['섬진강', 127.55, 35.25, 'r'], ['남강', 128.05, 35.3, 'r'], ['요하', 122.6, 41.5, 'r'], ['송화강', 126.5, 44.6, 'r'], ['목단강', 129.45, 45.1, 'r'], ['혼강', 125.8, 41.65, 'r'], ['천산', 123.0, 40.65, 'm'], ['장광재령', 128.6, 44.35, 'm'], ['완다산', 131.4, 45.35, 'm'], ['만주 벌판', 124.3, 44.0, 'p'], ['요동', 122.9, 40.2, 'p'], ['연해주', 131.6, 44.6, 'p'], ['대마도', 129.36, 34.62, 'p'], ['규슈', 130.8, 33.2, 'p'], ['시코쿠', 133.6, 33.75, 'p'], ['혼슈', 139.2, 36.9, 'p'], ['기내', 135.75, 34.85, 'p'], ['에조', 142.8, 43.4, 'p'], ['가라후토', 142.6, 48.6, 'p'], ['류큐', 129.4, 28.75, 'p'], ['흑룡강', 131.5, 49.6, 'p'], ['울릉도', 130.87, 37.66, 'p'], ['독도', 131.87, 37.36, 'p'], ['후지산', 138.73, 35.42, 'm'], ['대흥안령', 121.6, 49.2, 'm'], ['산동', 121.45, 37.12, 'p'], ['탐라', 126.55, 33.62, 'p']].map(g => { const p = Sim.ll(g[1], g[2]); return [g[0], p[0], p[1], g[3]]; }).concat(Sim.GEO_LAKES.map(l => { const p = Sim.ll(l[1], l[2]); return [l[0], p[0], p[1] + 1.8, 'l']; }));
 // ---------- settings ----------
 const SET_ROWS = [
   ['fps', '프레임 제한', [[30, '30'], [60, '60'], [120, '120'], [240, '240'], [0, '무제한']]],
@@ -4459,8 +4484,16 @@ window.addEventListener('keydown', e => { if (e.target.tagName === 'INPUT') retu
 $('seed-rand').addEventListener('click', () => { $('seed').value = Math.floor(Math.random() * 1000000000); toast('새 씨앗을 뽑았습니다. 시작 단추를 누르면 이 씨앗의 세계가 열립니다.'); });
 $('seed-copy').addEventListener('click', () => { const v = String(Sim.getSeed()); const done = () => toast('씨앗 ' + v + ' 을(를) 복사했습니다. 같은 씨앗을 넣고 시작하면 같은 세계가 됩니다.'); try { navigator.clipboard.writeText(v).then(done, () => toast('씨앗: ' + v)); } catch (e) { toast('씨앗: ' + v); } });
 $('seed').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); newWorld(st.preset || 'tribes'); } });
-{ const m = /seed=(\d+)/.exec(location.hash || ''); $('seed').value = m ? m[1] : Math.floor(Math.random() * 1000000000); newWorld(/empty/.test(location.hash || '') ? 'empty' : 'tribes'); }
-renderTerrain(); setTool('select'); resize();
+// 시작: 지형 만들기(2초 남짓)가 화면을 멈추게 하므로, 로딩 화면을 먼저 그린 뒤 단계마다 한 번씩 숨을 돌리며 진행한다
+// (탭이 뒤에 있으면 requestAnimationFrame이 멈추므로 짧은 타이머로도 넘어가게 한다)
+function bootStep(msg, fn) { return new Promise(res => { $('boot-msg').textContent = msg; let done = false; const go = () => { if (done) return; done = true; setTimeout(() => { fn(); res(); }, 0); }; requestAnimationFrame(go); setTimeout(go, 80); }); }
+async function boot() {
+  const m = /seed=(\d+)/.exec(location.hash || ''); $('seed').value = m ? m[1] : Math.floor(Math.random() * 1000000000);
+  await bootStep('산과 강, 바다를 빚는 중…', () => newWorld(/empty/.test(location.hash || '') ? 'empty' : 'tribes'));
+  await bootStep('지도를 칠하는 중…', () => { renderTerrain(); setTool('select'); resize(); });
+  await bootStep('부족들이 자리를 잡는 중…', () => { measureHz(() => { last = performance.now(); tick(performance.now()); }); });
+  const b = $('boot'); b.classList.add('done'); setTimeout(() => b.remove(), 400);
+}
 $('fpsbox').hidden = !cfg.showFps;
 $('open-set').addEventListener('click', openSettings);
 $('close-kings').addEventListener('click', () => { $('kings').hidden = true; });
@@ -4475,7 +4508,7 @@ for (const [id, k] of [['v-master', 'vMaster'], ['v-bgm', 'vBgm'], ['v-sfx', 'vS
 $('set-reset').addEventListener('click', () => { cfg = defaultCfg(); applyCfg(); });
 document.addEventListener('pointerdown', audioInit); document.addEventListener('keydown', audioInit);
 document.addEventListener('visibilitychange', () => { if (!AU.ctx) return; if (document.hidden) AU.ctx.suspend(); else AU.ctx.resume(); });
-measureHz(() => { last = performance.now(); tick(performance.now()); });
+boot();
 })();
 
 </script>
