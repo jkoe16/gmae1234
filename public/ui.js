@@ -1475,6 +1475,9 @@ async function renderSlots() {
 function openSaves() { $('saves').hidden = false; renderSlots(); $('close-saves').focus(); }
 function closeSaves() { $('saves').hidden = true; $('open-save').focus(); }
 $('open-save').addEventListener('click', openSaves);
+$('new-toggle').addEventListener('click', () => { const on = document.documentElement.classList.toggle('newbar-open'); $('new-toggle').setAttribute('aria-expanded', on ? 'true' : 'false'); });
+// 새 세계를 연 뒤에는 휴대폰에서 메뉴를 다시 접는다
+['new-tribes', 'new-empty'].forEach(id => $(id).addEventListener('click', () => { document.documentElement.classList.remove('newbar-open'); $('new-toggle').setAttribute('aria-expanded', 'false'); }));
 $('close-saves').addEventListener('click', closeSaves);
 $('saves').addEventListener('click', async e => {
   if (e.target === $('saves')) { closeSaves(); return; }

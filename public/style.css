@@ -287,3 +287,23 @@ html.fullmap #vp .zoom, html.fullmap #vp .fpsbox { right: 10px; }
 html.mobile .slots li { flex-direction: column; align-items: stretch; }
 html.mobile .slots .sl-btns { justify-content: stretch; }
 html.mobile .slots .sl-btns button { flex: 1; }
+
+/* 휴대폰: 머리 부분을 한두 줄로 줄여 지도를 더 크게 */
+#new-toggle { display: none; }
+html.mobile header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; }
+html.mobile header > div:last-child { display: contents !important; }
+html.mobile .date { margin-left: auto; }
+html.mobile .newbar { flex-basis: 100%; }
+html.mobile #new-toggle { display: inline-block; }
+html.mobile:not(.newbar-open) .newbar > :not(#new-toggle):not(#open-save):not(#open-set) { display: none; }
+html.mobile.newbar-open #new-toggle { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+html.mobile .newbar button, html.mobile .seedbox input { min-height: 40px; }
+html.mobile .newbar button { padding: 6px 12px; font-size: 13px; }
+html.mobile .newbar #open-save, html.mobile .newbar #open-set { flex: 0 0 auto; }
+html.mobile .mapwrap { height: max(330px, calc(100vh - 250px)); height: max(330px, calc(100svh - 250px)); }
+html.mobile .np .x { width: 34px; height: 34px; top: -4px; right: -4px; font-size: 18px; }
+html.mobile .np:nth-child(n+2) { display: none; }
+html.mobile .tool { min-height: 52px; }
+html.mobile .speed .chip { min-height: 40px; }
+html.mobile #new-toggle, html.mobile #open-save, html.mobile #open-set { order: -1; }
+.slots button.primary:disabled { background: var(--panel); color: var(--muted); border-color: var(--line); opacity: .7; }
