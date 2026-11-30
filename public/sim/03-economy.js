@@ -124,7 +124,8 @@ function econ(s) {
   const room = facCap(f) - S.sets.size, expand = f && f.rank === 3 && f.pol && f.pol.stance === 2;
   if (s.pop > maxPop && room <= 60 && !s.castle && !(f && f.bandit)) S.capHit = (S.capHit || 0) + 1; // 상한 때문에 못 나간 이주: 읍 통합의 신호
   if (s.pop > maxPop && room > 0 && !s.castle && !(f && f.bandit) && (room > 60 || rnd() < room / 60)) {
-    const site = findSite(s.x, s.y, 6, expand ? 18 : 12, { sep: 6.5, fert: 0.22 });
+    // 초원(말갈·거란풍) 고을은 메마른 목초지에도 띄엄띄엄 자리 잡는다 (v3.0: 넓어진 초원이 비어 있지 않게)
+    const stp = s.cult === 'steppe', site = findSite(s.x, s.y, stp ? 7 : 6, (expand ? 18 : 12) + (stp ? 3 : 0), { sep: stp ? 8 : 6.5, fert: stp ? 0.13 : 0.22 });
     if (site) {
       const k = s.pop * 0.34; s.pop -= k;
       const ns = newSettlement(site.x, site.y, s.fid, k, { food: Math.min(s.food * 0.3, k * 6) }); s.food *= 0.7; ns.live = s.live * 0.25; s.live *= 0.75;

@@ -35,13 +35,14 @@ function absurdStep() {
 // 빠른 배속에서 화면이 주기적으로 뚝뚝 끊겼다. 그래서 일을 여러 조각(SEASON_PHASES)으로 나눠, 철이 바뀐 걸음부터
 // 걸음마다 한 조각씩 처리한다. 조각 순서와 걸음 수는 늘 같으므로 같은 씨앗·같은 속도면 결과도 같다.
 let seasonSets = [];
+function econPart(q) { const n = seasonSets.length, a = Math.ceil(n * q / 4), b = Math.ceil(n * (q + 1) / 4); for (let k = a; k < b; k++) { const s = seasonSets[k]; if (S.sets.has(s.id)) econ(s); } }
 const SEASON_PHASES = [
   () => { S.season = (S.season + 1) % 4; if (S.season === 0) S.year++;
     weatherStep();
     rebuildByFac();
-    seasonSets = [...S.sets.values()];
-    const half = Math.ceil(seasonSets.length / 2); for (let k = 0; k < half; k++) { const s = seasonSets[k]; if (S.sets.has(s.id)) econ(s); } },
-  () => { const half = Math.ceil(seasonSets.length / 2); for (let k = half; k < seasonSets.length; k++) { const s = seasonSets[k]; if (S.sets.has(s.id)) econ(s); } seasonSets = []; },
+    seasonSets = [...S.sets.values()]; econPart(0); },
+  // 고을 경제는 넷으로 나눠 걸음마다 한 몫씩 (v3.0: 고을이 800곳을 넘어 둘로 나눠도 한 번에 10ms 가까이 걸렸다)
+  () => econPart(1), () => econPart(2), () => { econPart(3); seasonSets = []; },
   () => { mergeStep(); rebuildByFac(); },
   () => { for (const f of [...S.facs.values()]) if (S.facs.has(f.id)) facStep(f); wanderStep(); rebuildByFac(); },
   () => { aiWar(); },
@@ -51,7 +52,7 @@ const SEASON_PHASES = [
       if (f.king) endReign(f, '나라가 멸망함');
       if (f.rank >= 2) news('end', f.base + ' ' + RANKS[f.rank] + ' 멸망', f.base + '의 마지막 거점이 무너져 ' + (S.year - f.founded) + '년의 역사가 막을 내렸다.'); facGone(f, null); S.facs.delete(f.id); } } },
   () => { buildRoads(); },
-  () => { territory(); },
+  () => { territory(); }, () => terrJob(1), () => terrJob(2), () => terrJob(3),
   () => {
   wallStep();
   tradeSpawn();
@@ -109,10 +110,13 @@ function takeSnap() {
 function frameBudget(n) { FF.per = n; }
 // ---------- 저장·불러오기 ----------
 // 지형(T)은 씨앗으로 언제든 똑같이 다시 만들 수 있으므로 저장하지 않는다. 세계 상태(S)와 난수 상태만 담는다.
-function exportState() { return { v: 1, S, rng: RNG_A, wseed: WSEED, tseed: T.seed, seasonSets }; }
+function exportState() { return { v: 1, map: W + 'x' + H, S, rng: RNG_A, wseed: WSEED, tseed: T.seed, seasonSets }; }
 function importState(o) {
   if (!o || !o.S || !o.S.sets) throw new Error('세계 기록이 온전하지 않습니다');
+  // 지도 크기가 다른(예전 판의) 저장은 영토 칸 수가 맞지 않아 이어 갈 수 없다
+  if ((o.map && o.map !== W + 'x' + H) || !o.S.owner || o.S.owner.length !== W * H) throw new Error('지도가 넓어지기 전(예전 판)의 저장이라 불러올 수 없습니다');
   if (!T || T.seed !== o.tseed) { T = genTerrain(o.tseed); T.seed = o.tseed; }
+  setCapFromT();
   WSEED = o.wseed >>> 0; RNG_A = o.rng | 0; rnd = rngNext;
   S = o.S; seasonSets = o.seasonSets || [];
   // 길찾기 기억은 다시 만들면 된다
