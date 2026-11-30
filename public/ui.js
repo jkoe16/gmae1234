@@ -1651,6 +1651,26 @@ window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); instal
 window.addEventListener('appinstalled', () => { installEvt = null; $('install-app').hidden = true; $('inst').hidden = true; toast('설치했습니다. 이제 인터넷 없이도 켤 수 있습니다.'); });
 // 브라우저가 바로 설치 창을 띄울 수 있으면 띄우고, 아니면 이 기기·브라우저에 맞는 설치 방법을 보여 준다
 const APK_URL = 'https://github.com/jkoe16/gmae1234/releases/download/android/korea-worldbox.apk';
+// APK 앱 안: 인터넷이 되면 GitHub에 더 새 APK가 올라왔는지 보고, 있으면 위에 '업데이트' 띠를 띄운다.
+// 앱에 든 apk.json(빌드 번호)과 Releases의 android 제목에 적힌 build 번호를 견준다. 인터넷이 없으면 조용히 넘어간다.
+async function checkApkUpdate() {
+  if (!window.Capacitor || !navigator.onLine) return;
+  try {
+    const mine = await (await fetch('apk.json', { cache: 'no-store' })).json();
+    const ctl = new AbortController(); setTimeout(() => ctl.abort(), 8000);
+    const rel = await (await fetch('https://api.github.com/repos/jkoe16/gmae1234/releases/tags/android', { cache: 'no-store', signal: ctl.signal, headers: { Accept: 'application/vnd.github+json' } })).json();
+    const m = /build (\d+)/.exec(rel && rel.name || ''); const latest = m ? +m[1] : 0;
+    if (!(latest > (+mine.build || 0))) return;
+    let skip = 0; try { skip = +localStorage.getItem('kwb-apk-skip') || 0; } catch (e) {}
+    if (skip >= latest) return;
+    const bar = document.createElement('div'); bar.className = 'updbar'; bar.setAttribute('role', 'status');
+    bar.innerHTML = '<span>🆕 게임 새 버전이 나왔어요</span><a class="upd-go" href="' + APK_URL + '">업데이트 받기</a><button type="button" class="upd-x" aria-label="나중에">×</button>';
+    bar.querySelector('.upd-x').addEventListener('click', () => { try { localStorage.setItem('kwb-apk-skip', String(latest)); } catch (e) {} bar.remove(); });
+    bar.querySelector('.upd-go').addEventListener('click', () => { toast('받은 APK를 열어 설치하면 저장한 세계는 그대로 남습니다.'); });
+    document.body.appendChild(bar);
+  } catch (e) { /* 인터넷이 끊겼거나 GitHub가 답하지 않으면 다음에 다시 본다 */ }
+}
+setTimeout(checkApkUpdate, 3000);
 function installHelp() {
   const ua = navigator.userAgent, ios = /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
   const android = /Android/.test(ua), samsung = /SamsungBrowser/.test(ua), edge = /Edg\//.test(ua), firefox = /Firefox|FxiOS/.test(ua), chrome = /Chrome|CriOS/.test(ua) && !edge && !samsung;
