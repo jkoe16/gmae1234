@@ -4,6 +4,7 @@
 // ---------- pathfinding (flow fields, avoids sea and enemy walls) ----------
 const NB = [[1, 0, 1], [-1, 0, 1], [0, 1, 1], [0, -1, 1], [1, 1, 1.414], [1, -1, 1.414], [-1, 1, 1.414], [-1, -1, 1.414]];
 const NBX = new Int8Array([1, -1, 0, 0, 1, 1, -1, -1]), NBY = new Int8Array([0, 0, 1, -1, 1, -1, 1, -1]), NBC = new Float32Array([1, 1, 1, 1, 1.414, 1.414, 1.414, 1.414]);
+const NBD = NB.map(n => n[2]); // NB의 거리값 (배열 풀어 쓰기보다 빠르다. NBC와 달리 64비트라 값이 NB와 똑같다)
 const FF = { cache: new Map(), budget: 4, pool: [], ext: false };
 const HP_I = new Int32Array(W * H * 8 + 16), HP_D = new Float32Array(W * H * 8 + 16);function wallBlock(i, fid) {
   if (fid === -2 || !S.wallG || S.wallG[i] < 0 || S.wallHp[i] <= 0) return false;
@@ -98,7 +99,7 @@ function armyGo(a, tx, ty, spd) {
   const chain = []; let cur = ci;
   for (let k = 0; k < 5 && cur !== ti; k++) {
     const x = cur % W, y = (cur / W) | 0; let best = -1, bv = Infinity;
-    for (const [dx, dy, c] of NB) { const nx = x + dx, ny = y + dy; if (!canStep(x, y, nx, ny, a.fid)) continue; const j = ny * W + nx; const v = fval(F, j) + c + enterCost(j, a.fid); if (v < bv) { bv = v; best = j; } }
+    for (let q = 0; q < 8; q++) { const dx = NBX[q], dy = NBY[q], c = NBD[q]; const nx = x + dx, ny = y + dy; if (!canStep(x, y, nx, ny, a.fid)) continue; const j = ny * W + nx; const v = fval(F, j) + c + enterCost(j, a.fid); if (v < bv) { bv = v; best = j; } }
     if (best < 0) break;
     if (wallBlock(best, a.fid)) { if (k === 0) { a.prev = a.state; a.state = 'breach'; a.bc = best; a.sT = 0; return true; } break; }
     chain.push(best); cur = best;

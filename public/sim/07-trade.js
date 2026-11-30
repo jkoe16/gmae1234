@@ -54,13 +54,19 @@ function buildRoads() {
   const roads = [];
   for (const [fid, sets] of S.byFac) {
     if (sets.length < 2) continue;
-    const inT = [sets[0]]; const rest = sets.slice(1);
+    // 남은 고을마다 '이미 이은 고을 중 가장 가까운 곳'과 그 거리를 기억해 두고, 새로 이을 때마다 그 고을 기준으로만 고친다.
+    // (예전엔 한 번 이을 때마다 모든 쌍을 다시 재서 고을이 많은 나라에서 무척 느렸다. 고르는 길은 예전과 같다)
+    const rest = sets.slice(1), kd = [], ka = [];
+    const touch = n => { for (let i = 0; i < rest.length; i++) { const r = rest[i]; if (n.comp !== r.comp) continue; const d = dist(n, r); if (d < kd[i]) { kd[i] = d; ka[i] = n; } } };
+    for (let i = 0; i < rest.length; i++) { kd.push(1e9); ka.push(null); }
+    touch(sets[0]);
     while (rest.length) {
-      let best = null, bd = 1e9, bi = -1;
-      for (let i = 0; i < rest.length; i++) for (const a of inT) { if (a.comp !== rest[i].comp) continue; const d = dist(a, rest[i]); if (d < bd) { bd = d; best = [a, rest[i]]; bi = i; } }
-      if (!best || bd > 36) { inT.push(rest.shift()); continue; }
-      roads.push({ a: best[0].id, b: best[1].id, fid, cut: false, ph: rnd(), pa: [best[0].x, best[0].y], pb: [best[1].x, best[1].y] });
-      inT.push(rest.splice(bi, 1)[0]);
+      let bi = -1, bd = 1e9;
+      for (let i = 0; i < rest.length; i++) if (kd[i] < bd) { bd = kd[i]; bi = i; }
+      if (bi < 0 || bd > 36) { const n = rest.shift(); kd.shift(); ka.shift(); touch(n); continue; }
+      const a = ka[bi], b = rest[bi];
+      roads.push({ a: a.id, b: b.id, fid, cut: false, ph: rnd(), pa: [a.x, a.y], pb: [b.x, b.y] });
+      rest.splice(bi, 1); kd.splice(bi, 1); ka.splice(bi, 1); touch(b);
     }
   }
   const old = new Map((S.roads || []).map(r => [r.a + '-' + r.b, r]));
@@ -70,12 +76,17 @@ function buildRoads() {
 function supplyStep(dt) {
   S.supT = (S.supT || 0) + dt; if (S.supT < 0.4) return; const d = S.supT; S.supT = 0;
   const roads = S.roads || []; const hasRoad = new Set();
+  // 길을 끊을 수 있는 것(움직이는 군대·전초)만 미리 골라 두고, 길 둘레 상자 밖은 거리 계산 없이 건너뛴다 (결과는 같다)
+  const movers = [], posts = [];
+  for (const ar of S.armies) if (ar.state === 'march' || ar.state === 'siege' || ar.state === 'hold') movers.push(ar);
+  for (const o of S.sets.values()) if (o.outpost) posts.push(o);
   for (const r of roads) {
     const a = S.sets.get(r.a), b = S.sets.get(r.b); if (!a || !b) { r.dead = true; r.cut = false; continue; }
     hasRoad.add(a.id); hasRoad.add(b.id);
     let cut = false;
-    for (const ar of S.armies) if (ar.fid !== r.fid && (ar.state === 'march' || ar.state === 'siege' || ar.state === 'hold') && distSeg(ar.x, ar.y, r.pa, r.pb) < 2.4) { cut = true; break; }
-    if (!cut) for (const o of S.sets.values()) if (o.outpost && o.fid !== r.fid && distSeg(o.x, o.y, r.pa, r.pb) < 3.5) { cut = true; break; }
+    const lx = Math.min(r.pa[0], r.pb[0]), hx = Math.max(r.pa[0], r.pb[0]), ly = Math.min(r.pa[1], r.pb[1]), hy = Math.max(r.pa[1], r.pb[1]);
+    for (const ar of movers) if (ar.fid !== r.fid && ar.x > lx - 2.4 && ar.x < hx + 2.4 && ar.y > ly - 2.4 && ar.y < hy + 2.4 && distSeg(ar.x, ar.y, r.pa, r.pb) < 2.4) { cut = true; break; }
+    if (!cut) for (const o of posts) if (o.fid !== r.fid && o.x > lx - 3.5 && o.x < hx + 3.5 && o.y > ly - 3.5 && o.y < hy + 3.5 && distSeg(o.x, o.y, r.pa, r.pb) < 3.5) { cut = true; break; }
     if (cut && !r.cut && (!r.logT || S.year - r.logT >= 2)) { const f = S.facs.get(r.fid); if (f && (f.rank >= 2 || a.castle || b.castle)) { log(Sim_facName(f) + '의 ' + setName(a) + '~' + setName(b) + ' 보급로가 적에게 끊겼다.', 'bad'); r.logT = S.year; } }
     r.cut = cut;
   }

@@ -139,7 +139,8 @@ function sendReinforcements(f) {
 // 훑은 범위의 네모 칸만 1/8칸 단위 정수로 저장한다. 다른 배가 더 먼 곳에서 같은 목표를 물으면 그때 범위를 넓혀 다시 잰다.
 // (멈춘 시점까지 꺼낸 칸의 거리는 확정값이고, 배는 지금 칸보다 가까운 칸으로만 나아가므로 길은 예전과 같다)
 const SEA_FAR = 65535; let SEA_TMP = null, SEA_TOUCH = null;
-const SEA_MAX = 90;
+// 바닷길 그림을 넉넉히 기억해 둔다 (90개일 때는 배가 늘면 같은 목적지를 자꾸 다시 계산했다). 메모리는 칸 수로 따로 묶는다.
+const SEA_MAX = 300, SEA_CELLS_MAX = 12e6; let seaCells = 0;
 function sval(F, j) { const x = j % W - F.x0, y = ((j / W) | 0) - F.y0; return (x >= 0 && y >= 0 && x < F.w && y < F.h) ? F.Q[y * F.w + x] : SEA_FAR; }
 function seaField(ti, ci) {
   const key = ti; const e = SEA.get(key);
@@ -163,7 +164,10 @@ function seaField(ti, ci) {
   const w = Math.max(1, x1 - x0 + 1), h = Math.max(1, y1 - y0 + 1), Q = new Uint16Array(w * h).fill(SEA_FAR);
   for (let k = 0; k < nt; k++) { const i = TCH[k], v = D[i]; if (v <= lim && v < 8000) { const x = i % W - x0, y = ((i / W) | 0) - y0; if (x >= 0 && y >= 0 && x < w && y < h) Q[y * w + x] = Math.round(v * 8); } D[i] = 1e9; }
   const F = { x0, y0, w, h, Q, lim, full };
-  SEA.delete(key); SEA.set(key, F); if (SEA.size > SEA_MAX) SEA.delete(SEA.keys().next().value); return F;
+  const prev = SEA.get(key); if (prev) seaCells -= prev.Q.length;
+  SEA.delete(key); SEA.set(key, F); seaCells += Q.length;
+  while (SEA.size > SEA_MAX || (seaCells > SEA_CELLS_MAX && SEA.size > 1)) { const k0 = SEA.keys().next().value; seaCells -= SEA.get(k0).Q.length; SEA.delete(k0); }
+  return F;
 }
 function shipGo(sh, ti, v) {
   let ci = Math.floor(sh.y) * W + Math.floor(sh.x);
@@ -172,7 +176,7 @@ function shipGo(sh, ti, v) {
   if (ci === ti) { const d = Math.hypot(tx - sh.x, ty - sh.y); if (d > 0.05) { const s2 = Math.min(v, d); sh.x += (tx - sh.x) / d * s2; sh.y += (ty - sh.y) / d * s2; } return true; }
   const F = seaField(ti, ci); if (!F) return true; if (sval(F, ci) >= SEA_FAR) return false;
   let cur = ci, aim = ci, first = -1;
-  for (let k = 0; k < 4; k++) { const x = cur % W, y = (cur / W) | 0, dc = sval(F, cur); let best = -1, bv = Infinity; for (const [dx, dy, c] of NB) { const nx = x + dx, ny = y + dy; if (!inb(nx, ny)) continue; const j = ny * W + nx; if (!T.ocean[j]) continue; if (dx && dy && (!T.ocean[y * W + nx] || !T.ocean[ny * W + x])) continue; const dj = sval(F, j); if (dj < dc && dj + c * 8 < bv) { bv = dj + c * 8; best = j; } } if (best < 0) break; if (k === 0) first = best; cur = best; if (k === 0 || seaClear(sh, best)) aim = best; else break; }
+  for (let k = 0; k < 4; k++) { const x = cur % W, y = (cur / W) | 0, dc = sval(F, cur); let best = -1, bv = Infinity; for (let q = 0; q < 8; q++) { const dx = NBX[q], dy = NBY[q], c = NBD[q]; const nx = x + dx, ny = y + dy; if (!inb(nx, ny)) continue; const j = ny * W + nx; if (!T.ocean[j]) continue; if (dx && dy && (!T.ocean[y * W + nx] || !T.ocean[ny * W + x])) continue; const dj = sval(F, j); if (dj < dc && dj + c * 8 < bv) { bv = dj + c * 8; best = j; } } if (best < 0) break; if (k === 0) first = best; cur = best; if (k === 0 || seaClear(sh, best)) aim = best; else break; }
   // 해안 모서리에 걸리면: 바로 옆 칸 → 지금 칸 한가운데 순으로 비켜 간다 (예전엔 여기서 영영 멈췄다)
   let nx = 0, ny = 0, dx = 0, dy = 0, d = 1, moved = false;
   for (const g of [aim, first, ci]) { if (g < 0) continue; const gx = g % W + 0.5, gy = ((g / W) | 0) + 0.5; dx = gx - sh.x; dy = gy - sh.y; d = Math.hypot(dx, dy); if (d < 1e-6) continue; const st = Math.min(v, d); nx = sh.x + dx / d * st; ny = sh.y + dy / d * st; if (T.ocean[Math.floor(ny) * W + Math.floor(nx)]) { moved = true; break; } }

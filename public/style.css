@@ -38,7 +38,8 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); ou
 #radius { accent-color: var(--accent); width: 160px; }
 .mapwrap { position: relative; width: 100%; height: clamp(520px, calc(100vh - 210px), 1200px); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; background: #123650; }
 @media (max-width: 900px) { .mapwrap { height: 72vh; min-height: 460px; } }
-#map { width: 100%; height: 100%; display: block; touch-action: none; }
+#map { position: relative; width: 100%; height: 100%; display: block; touch-action: none; }
+.mapbg { position: absolute; inset: 0; width: 100%; height: 100%; display: block; pointer-events: none; }
 .zoom { position: absolute; right: 10px; top: 10px; display: flex; flex-direction: column; gap: 4px; }
 .zoom button { width: 34px; height: 34px; border-radius: 8px; border: 1px solid rgba(255,255,255,.35); background: rgba(12,22,26,.72); color: #f2f6f4; font-size: 18px; line-height: 1; }
 .zoom button#zfit { font-size: 12px; }

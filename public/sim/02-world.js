@@ -119,7 +119,7 @@ function newSettlement(x, y, fid, pop, o) {
   S.sets.set(id, s); return s;
 }
 function destroySettlement(s, why) {
-  for (const i of s.farm) if (S.claim[i] === s.id) S.claim[i] = -1;
+  for (const i of s.farm) if (S.claim[i] === s.id) releaseClaim(i);
   S.sets.delete(s.id);
   for (const a of S.armies) if (a.tid === s.id) a.state = 'return';
   if (why) log(why, 'bad');
@@ -146,7 +146,7 @@ function init(seed, preset, wseed) {
   setSeed(wseed == null ? Math.floor(Math.random() * 1e9) : wseed);
   S = { year: 0, season: 0, timer: 0, sets: new Map(), facs: new Map(), armies: [], humans: [], fx: [], zones: [], log: [], logSeq: 0, sidc: 0, fidc: 0, aidc: 0, used: new Set(), genUsed: new Set(), kingUsed: new Set(), news: [], nidc: 0, claim: new Int32Array(W * H).fill(-1), owner: new Int16Array(W * H).fill(-1), ownerSet: new Int32Array(W * H).fill(-1), _best: new Float32Array(W * H), byFac: new Map(), weather: { mode: 'natural', ev: null, drought: 0, mult: 1 }, hist: [], ver: 0 };
   S.wallG = new Int32Array(W * H).fill(-1); S.wallSeg = new Int32Array(W * H).fill(-1); S.wallHp = new Float32Array(W * H);
-  SEA.clear(); S.walls = new Map(); S.segs = new Map(); S.widc = 0; S.sgidc = 0; S.wallVer = 0; FF.cache.clear();
+  SEA.clear(); seaCells = 0; S.walls = new Map(); S.segs = new Map(); S.widc = 0; S.sgidc = 0; S.wallVer = 0; FF.cache.clear();
   { const B = newFaction('도적'); B.traits = []; B.bandit = true; B.color = '#2a2a2a'; B.hue = 0; B.ag = 1; B.culture = 'steppe'; S.bid = B.id; }
   S.ops = []; S.opidc = 0; S.opHist = []; S.razed = {};
   S.steles = []; S.stidc = 0; S.talUsed = new Set(); S.admUsed = new Set(); S.nbs = []; S.wrecks = []; S.absurd = []; S.sfx = []; S.ships = []; S.shidc = 0; S.beasts = []; S.bidc = 0; S.caravans = []; S.cidc = 0; S.clock = 0; S.tradeYear = 0; S.tradeLast = 0; S.goodVol = {};
@@ -171,24 +171,65 @@ function init(seed, preset, wseed) {
 }
 
 // ---------- territory ----------
-// 영토는 고을 둘레에만 생기므로, 지도 전체를 지우지 않고 지난번에 칠한 네모 범위(S.terrBox)만 지운다
+// 영토 반경: 고을 크기·성벽·성·도성에 따라 정해진다
+function terrRad(s) { return 5 + Math.sqrt(Math.max(0, s.pop)) * 0.75 + s.wall * 1.2 + (s.castle ? 3 : 0) + (s.capital ? 3 : 0) + (s.han ? 2 : 0); }
+// 고을 하나의 영토를 칠한다. clip(네모 [x0,y0,x1,y1])이 있으면 그 안만 칠한다. 더 가까운(반경 대비) 고을이 그 칸을 가진다.
+function rasterTerr(s, R, clip) {
+  const best = S._best;
+  let x0 = Math.max(0, Math.floor(s.x - R)), x1 = Math.min(W - 1, Math.ceil(s.x + R)), y0 = Math.max(0, Math.floor(s.y - R)), y1 = Math.min(H - 1, Math.ceil(s.y + R));
+  if (clip) { x0 = Math.max(x0, clip[0]); y0 = Math.max(y0, clip[1]); x1 = Math.min(x1, clip[2]); y1 = Math.min(y1, clip[3]); if (x0 > x1 || y0 > y1) return; }
+  const R2 = R * R, inv = 1 / R2, sc0 = s.comp, fid = s.fid, sid = s.id, walk = T.walk, comp = T.comp, own = S.owner, ows = S.ownerSet;
+  for (let y = y0; y <= y1; y++) { const dy = y + 0.5 - s.y, dy2 = dy * dy; if (dy2 > R2) continue; const row = y * W;
+    // 원 밖인 줄 양 끝은 건너뛴다 (한 칸씩 넉넉히 잡고 아래에서 다시 거리를 확인한다)
+    const hw = Math.sqrt(R2 - dy2), xa = Math.max(x0, Math.floor(s.x - 0.5 - hw) - 1), xb = Math.min(x1, Math.ceil(s.x - 0.5 + hw) + 1);
+    for (let x = xa; x <= xb; x++) { const dx = x + 0.5 - s.x, d2 = dx * dx + dy2; if (d2 > R2) continue; const i = row + x; if (!walk[i]) continue; const sc = d2 * inv; if (sc < best[i] && comp[i] === sc0) { best[i] = sc; own[i] = fid; ows[i] = sid; } } }
+}
+function terrBoxOf(x, y, R) { return [Math.max(0, Math.floor(x - R)), Math.max(0, Math.floor(y - R)), Math.min(W - 1, Math.ceil(x + R)), Math.min(H - 1, Math.ceil(y + R))]; }
+function addDirty(b) { const d = S.terrDirty; S.terrDirty = d ? [Math.min(d[0], b[0]), Math.min(d[1], b[1]), Math.max(d[2], b[2]), Math.max(d[3], b[3])] : b.slice(); }
+// 영토 계산 (철마다)
+// - 해마다 봄: 모든 고을의 영토 반경을 새로 재고 전부 다시 칠한다.
+// - 나머지 철: 반경은 그대로 두고, 새로 생기거나 없어지거나 주인이 바뀐 고을 둘레만 다시 칠한다.
+//   (예전엔 철마다 고을 400곳을 전부 다시 칠해서 계절 처리 시간의 3분의 2를 차지했다)
 function territory() {
+  if (S.season !== 0 && S.terrKeys) return territoryPatch();
   const best = S._best, ob = S.terrBox;
+  // 영토는 고을 둘레에만 생기므로, 지도 전체를 지우지 않고 지난번에 칠한 네모 범위(S.terrBox)만 지운다
   if (ob) { for (let y = ob[1]; y <= ob[3]; y++) { const a = y * W + ob[0], b = y * W + ob[2] + 1; best.fill(1e9, a, b); S.owner.fill(-1, a, b); S.ownerSet.fill(-1, a, b); } }
   else { best.fill(1e9); S.owner.fill(-1); S.ownerSet.fill(-1); }
-  let bx0 = W, by0 = H, bx1 = -1, by1 = -1;
+  let bx0 = W, by0 = H, bx1 = -1, by1 = -1; const keys = S.terrKeys = new Map();
   for (const s of S.sets.values()) {
-    const R = s.rad = 5 + Math.sqrt(Math.max(0, s.pop)) * 0.75 + s.wall * 1.2 + (s.castle ? 3 : 0) + (s.capital ? 3 : 0) + (s.han ? 2 : 0);
-    const x0 = Math.max(0, Math.floor(s.x - R)), x1 = Math.min(W - 1, Math.ceil(s.x + R)), y0 = Math.max(0, Math.floor(s.y - R)), y1 = Math.min(H - 1, Math.ceil(s.y + R));
-    if (x0 < bx0) bx0 = x0; if (y0 < by0) by0 = y0; if (x1 > bx1) bx1 = x1; if (y1 > by1) by1 = y1;
-    const R2 = R * R, inv = 1 / R2, sc0 = s.comp, fid = s.fid, sid = s.id, walk = T.walk, comp = T.comp, own = S.owner, ows = S.ownerSet;
-    for (let y = y0; y <= y1; y++) { const dy = y + 0.5 - s.y, dy2 = dy * dy; if (dy2 > R2) continue; const row = y * W;
-      for (let x = x0; x <= x1; x++) { const dx = x + 0.5 - s.x, d2 = dx * dx + dy2; if (d2 > R2) continue; const i = row + x; if (!walk[i]) continue; const sc = d2 * inv; if (sc < best[i] && comp[i] === sc0) { best[i] = sc; own[i] = fid; ows[i] = sid; } } }
+    const R = s.rad = s.terrR = terrRad(s);
+    const b = terrBoxOf(s.x, s.y, R); if (b[0] < bx0) bx0 = b[0]; if (b[1] < by0) by0 = b[1]; if (b[2] > bx1) bx1 = b[2]; if (b[3] > by1) by1 = b[3];
+    rasterTerr(s, R, null); keys.set(s.id, [s.x, s.y, R, s.comp, s.fid]);
   }
   // 이번 범위와 지난 범위를 합쳐 쌓아 둔다: 화면은 다음에 그릴 때 이 범위만 다시 칠하고 비운다 (S.terrDirty)
   const nb = bx1 >= 0 ? [bx0, by0, bx1, by1] : null;
-  for (const b of [ob, nb]) { if (!b) continue; const d = S.terrDirty; S.terrDirty = d ? [Math.min(d[0], b[0]), Math.min(d[1], b[1]), Math.max(d[2], b[2]), Math.max(d[3], b[3])] : b.slice(); }
+  for (const b of [ob, nb]) if (b) addDirty(b);
   S.terrBox = nb;
+  S.terrVer = (S.terrVer || 0) + 1;
+}
+function territoryPatch() {
+  const keys = S.terrKeys, boxes = [], seen = new Set();
+  for (const s of S.sets.values()) {
+    seen.add(s.id); if (s.terrR == null) s.terrR = s.rad = terrRad(s); // 올해 새로 생긴 고을은 지금 반경으로 시작
+    const R = s.terrR, k = keys.get(s.id);
+    if (k && k[0] === s.x && k[1] === s.y && k[2] === R && k[3] === s.comp && k[4] === s.fid) continue;
+    if (k) boxes.push(terrBoxOf(k[0], k[1], k[2]));
+    boxes.push(terrBoxOf(s.x, s.y, R)); keys.set(s.id, [s.x, s.y, R, s.comp, s.fid]);
+  }
+  for (const [id, k] of keys) if (!seen.has(id)) { boxes.push(terrBoxOf(k[0], k[1], k[2])); keys.delete(id); }
+  if (!boxes.length) return;
+  // 겹치는 네모는 하나로 합친다
+  const merged = [];
+  for (let b of boxes) { for (let i = 0; i < merged.length; i++) { const m = merged[i]; if (b[0] <= m[2] + 1 && b[2] >= m[0] - 1 && b[1] <= m[3] + 1 && b[3] >= m[1] - 1) { b = [Math.min(b[0], m[0]), Math.min(b[1], m[1]), Math.max(b[2], m[2]), Math.max(b[3], m[3])]; merged.splice(i, 1); i = -1; } } merged.push(b); }
+  const best = S._best, sets = [...S.sets.values()];
+  for (const b of merged) {
+    for (let y = b[1]; y <= b[3]; y++) { const a = y * W + b[0], e = y * W + b[2] + 1; best.fill(1e9, a, e); S.owner.fill(-1, a, e); S.ownerSet.fill(-1, a, e); }
+    for (const s of sets) { const R = s.terrR; if (s.x + R < b[0] || s.x - R > b[2] + 1 || s.y + R < b[1] || s.y - R > b[3] + 1) continue; rasterTerr(s, R, b); }
+    // 화면의 경계선은 이웃 칸을 보고 정하므로 한 칸 넓혀 다시 칠하게 한다
+    addDirty([Math.max(0, b[0] - 1), Math.max(0, b[1] - 1), Math.min(W - 1, b[2] + 1), Math.min(H - 1, b[3] + 1)]);
+    const tb = S.terrBox; S.terrBox = tb ? [Math.min(tb[0], b[0]), Math.min(tb[1], b[1]), Math.max(tb[2], b[2]), Math.max(tb[3], b[3])] : b.slice();
+  }
   S.terrVer = (S.terrVer || 0) + 1;
 }
 

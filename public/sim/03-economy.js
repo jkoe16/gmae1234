@@ -3,12 +3,23 @@
 // sim/ 폴더의 파일들은 번호 순서대로 불러오며, 같은 전역 범위를 함께 쓴다 (index.html 참고).
 // ---------- economy ----------
 const YPT = 28, FORAGE = 0.22;
+// 풀린 논밭 칸 기록: 못 채운 고을이 철마다 후보 땅 전체를 다시 훑지 않도록, 자기 둘레에서 땅이 풀렸을 때만 다시 본다
+const FREE_LOG = 4096;
+function releaseClaim(i) { S.claim[i] = -1; if (!S.freeLog) { S.freeLog = new Int32Array(FREE_LOG); S.freeN = 0; } S.freeLog[S.freeN % FREE_LOG] = i; S.freeN++; }
+function freedNear(s) {
+  const n = S.freeN || 0, v = s.scanV || 0; if (n === v) return false; if (n - v > FREE_LOG) return true;
+  let b = s.cbox; if (!b) { b = s.cbox = [W, H, -1, -1]; for (const i of s.cand) { const x = i % W, y = (i / W) | 0; if (x < b[0]) b[0] = x; if (y < b[1]) b[1] = y; if (x > b[2]) b[2] = x; if (y > b[3]) b[3] = y; } }
+  for (let k = v; k < n; k++) { const i = S.freeLog[k % FREE_LOG], x = i % W, y = (i / W) | 0; if (x >= b[0] && x <= b[2] && y >= b[1] && y <= b[3]) return true; }
+  return false;
+}
 function adjustFarm(s, want) {
   want = Math.min(want, s.cand.length);
-  while (s.farm.length > want) { const i = s.farm.pop(); if (S.claim[i] === s.id) S.claim[i] = -1; }
-  if (s.farm.length < want) {
-    const have = new Set(s.farm);
-    for (const i of s.cand) { if (s.farm.length >= want) break; if (S.claim[i] === -1 && !have.has(i)) { S.claim[i] = s.id; s.farm.push(i); } }
+  while (s.farm.length > want) { const i = s.farm.pop(); if (S.claim[i] === s.id) releaseClaim(i); }
+  // 지난번에 후보 땅을 끝까지 훑고도 못 채웠고, 그 뒤로 내 후보 땅 둘레에서 풀린 땅이 없다면 다시 훑어 봐야 빈 땅이 없다 (결과는 같다)
+  // 내 논밭은 이미 내 것(S.claim = 내 id)이라 '빈 땅(-1)'만 고르면 저절로 걸러진다
+  if (s.farm.length < want && !(s.scanFull && !freedNear(s))) {
+    for (const i of s.cand) { if (s.farm.length >= want) break; if (S.claim[i] === -1) { S.claim[i] = s.id; s.farm.push(i); } }
+    s.scanFull = s.farm.length < want; s.scanV = S.freeN || 0;
   }
   let sum = 0; for (const i of s.farm) sum += T.fert[i]; s.avgFert = s.farm.length ? sum / s.farm.length : 0.2;
 }
