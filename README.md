@@ -31,6 +31,10 @@
 
 `npm test`는 실제 브라우저로 게임을 열어 오류 없이 켜지는지, 150년을 돌려도 오류가 없는지, 한 걸음이 너무 오래 걸리지 않는지, 저장했다 불러온 세계가 같은지, 역사 창이 오류 없이 열리는지, 인터넷을 끊어도 켜지는지 확인합니다. 처음 한 번은 `npm install`과 `npx playwright install chromium`이 필요합니다. GitHub에 올리면 자동으로 돌아갑니다.
 
+## 컴퓨터용 앱(Windows)
+
+[korea-worldbox-setup.exe 받기](https://github.com/jkoe16/gmae1234/releases/download/windows/korea-worldbox-setup.exe)를 실행하면 설치되고 바탕화면에 아이콘이 생깁니다. "Windows의 PC 보호" 창이 뜨면 "추가 정보" → "실행"을 누르세요. 인터넷 없이 돌아가고, 새 버전이 나오면 앱 위에 '업데이트 받기' 띠가 뜹니다(`desktop/`, `.github/workflows/desktop.yml`).
+
 ## 안드로이드 앱(APK)
 
 휴대폰에서 [korea-worldbox.apk 받기](https://github.com/jkoe16/gmae1234/releases/download/android/korea-worldbox.apk)를 누르고, 받은 파일을 열어 설치합니다. 처음 한 번은 "출처를 알 수 없는 앱 설치"를 허용해야 합니다. 게임이 앱 안에 들어 있어 인터넷 없이 돌아갑니다. 게임 파일이 `main`에 올라가면 GitHub Actions가 APK를 새로 만들어 올립니다(`app/`, `.github/workflows/apk.yml`).

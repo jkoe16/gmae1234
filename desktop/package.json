@@ -1,0 +1,36 @@
+{
+  "name": "korea-worldbox",
+  "productName": "한반도 월드박스",
+  "version": "1.0.0",
+  "private": true,
+  "description": "한반도 월드박스 컴퓨터용(Windows) 앱 껍데기. GitHub Actions(.github/workflows/desktop.yml)가 쓴다.",
+  "main": "main.js",
+  "author": "jkoe16",
+  "devDependencies": {
+    "electron": "33.2.1",
+    "electron-builder": "25.1.8"
+  },
+  "build": {
+    "appId": "io.github.jkoe16.koreaworldbox",
+    "productName": "한반도 월드박스",
+    "files": [
+      "main.js",
+      "www/**/*"
+    ],
+    "directories": {
+      "output": "dist"
+    },
+    "win": {
+      "target": "nsis",
+      "icon": "www/icons/icon-512.png"
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "한반도 월드박스",
+      "artifactName": "korea-worldbox-setup.exe"
+    }
+  }
+}
