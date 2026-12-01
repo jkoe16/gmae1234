@@ -109,10 +109,8 @@ function cultureAt(x, y) {
   if (lat < 36.1 && lon > 127.75) return 'gaya';
   return 'west';
 }
-function newSettlement(x, y, fid, pop, o) {
-  o = o || {};
-  const id = ++S.sidc; const cx = Math.floor(x), cy = Math.floor(y);
-  const s = { id, x, y, cx, cy, fid, base: o.base || placeBase(x, y), pop, food: o.food != null ? o.food : pop * 5, live: pop * 0.35, wall: o.wall || 0, gran: o.gran || 0, res: 0, arrows: o.arrows != null ? o.arrows : pop * 0.4, garrison: o.garrison || 0, morale: 85, cut: false, castle: !!o.castle, outpost: !!o.outpost, post: o.post || null, tower: 0, bar: 0, capital: false, fear: 0, cd: Math.floor(rnd() * 3), build: null, farm: [], cand: [], avgFert: 0.3, pasture: 0, starve: 0, born: S.year, comp: T.comp[cy * W + cx], sawDrought: false, rad: 6, yieldNow: 0, lastHarvest: 0, noLand: 0, terrM: terrDefM(cx, cy), terrTag: terrTag(cx, cy), dock: (o.castle || o.outpost) ? -1 : findDock(cx, cy), port: 0, yard: 0, shipBuild: null, riv: T.rdist[cy * W + cx] >= 0 && T.rdist[cy * W + cx] <= 4, han: T.hanD[cy * W + cx] >= 0 && T.hanD[cy * W + cx] <= HAN_R, spec: (o.castle || o.outpost) ? null : pickSpec(x, y), goods: 0, wealth: 0, gdp: 0, has: {}, blkUntil: 0, tradeQ: 0, taxBase: 0 };
+// 고을 둘레의 논밭 후보 칸 (가깝고 기름진 순). 지형으로 늘 똑같이 다시 셀 수 있어 저장하지 않는다
+function candOf(cx, cy) {
   const cand = [];
   for (let dy = -9; dy <= 9; dy++) for (let dx = -9; dx <= 9; dx++) {
     const nx = cx + dx, ny = cy + dy; if (!inb(nx, ny)) continue;
@@ -120,7 +118,13 @@ function newSettlement(x, y, fid, pop, o) {
     const i = idx(nx, ny); if (!T.land[i] || T.foreign[i] || T.river[i] || T.fert[i] < 0.12) continue;
     cand.push([i, d * 0.6 - T.fert[i] * 4]);
   }
-  cand.sort((a, b) => a[1] - b[1]); s.cand = cand.map(c => c[0]);
+  cand.sort((a, b) => a[1] - b[1]); return cand.map(c => c[0]);
+}
+function newSettlement(x, y, fid, pop, o) {
+  o = o || {};
+  const id = ++S.sidc; const cx = Math.floor(x), cy = Math.floor(y);
+  const s = { id, x, y, cx, cy, fid, base: o.base || placeBase(x, y), pop, food: o.food != null ? o.food : pop * 5, live: pop * 0.35, wall: o.wall || 0, gran: o.gran || 0, res: 0, arrows: o.arrows != null ? o.arrows : pop * 0.4, garrison: o.garrison || 0, morale: 85, cut: false, castle: !!o.castle, outpost: !!o.outpost, post: o.post || null, tower: 0, bar: 0, capital: false, fear: 0, cd: Math.floor(rnd() * 3), build: null, farm: [], cand: [], avgFert: 0.3, pasture: 0, starve: 0, born: S.year, comp: T.comp[cy * W + cx], sawDrought: false, rad: 6, yieldNow: 0, lastHarvest: 0, noLand: 0, terrM: terrDefM(cx, cy), terrTag: terrTag(cx, cy), dock: (o.castle || o.outpost) ? -1 : findDock(cx, cy), port: 0, yard: 0, shipBuild: null, riv: T.rdist[cy * W + cx] >= 0 && T.rdist[cy * W + cx] <= 4, han: T.hanD[cy * W + cx] >= 0 && T.hanD[cy * W + cx] <= HAN_R, spec: (o.castle || o.outpost) ? null : pickSpec(x, y), goods: 0, wealth: 0, gdp: 0, has: {}, blkUntil: 0, tradeQ: 0, taxBase: 0 };
+  s.cand = candOf(cx, cy);
   let p = 0; for (let dy = -7; dy <= 7; dy++) for (let dx = -7; dx <= 7; dx++) { const nx = cx + dx, ny = cy + dy; if (inb(nx, ny) && Math.hypot(dx, dy) <= 7 && T.land[idx(nx, ny)]) p += T.past[idx(nx, ny)]; }
   s.pasture = p;
   { const ff = S.facs.get(fid); if (ff && !ff.culture) ff.culture = cultureAt(x, y); s.cult = (ff && ff.culture) || cultureAt(x, y); }
@@ -172,7 +176,7 @@ function init(seed, preset, wseed) {
       // 넓어진 왜 땅과 연해주 동쪽
       [130.75, 32.8], [131.4, 32.1], [130.4, 31.6], [132.75, 35.33], [133.9, 34.7], [134.7, 34.85], [135.6, 34.6], [132.8, 33.8], [134.2, 34.15], [133.5, 33.6], [134.5, 44.0],
       // 혼슈 중부·동부, 에조·사할린, 류큐, 만주 북부·흑룡강
-      [136.9, 35.2], [138.1, 36.2], [139.6, 35.85], [138.9, 37.5], [140.4, 36.45], [141.1, 39.6], [140.2, 38.6], [141.45, 43.1], [143.2, 42.9], [142.75, 47.2], [129.42, 28.3], [127.5, 49.8], [130.4, 46.9], [135.0, 48.3],
+      [136.9, 35.2], [138.1, 36.2], [139.6, 35.85], [138.9, 37.5], [140.4, 36.45], [141.1, 39.6], [140.2, 38.6], [141.45, 43.1], [143.2, 42.9], [142.75, 47.2], [127.5, 49.8], [130.4, 46.9], [135.0, 48.3],
       // v3.0 서쪽 땅: 요서·거란 초원, 화북·산동, 회수 유역
       [120.3, 41.6], [118.9, 41.5], [119.3, 43.9], [117.9, 42.9], [116.3, 44.4], [119.6, 49.1], [117.0, 47.2], [115.6, 41.6], [115.4, 46.2], [118.6, 45.8], [116.2, 49.6],
       [116.3, 39.85], [118.2, 39.7], [116.1, 38.4], [114.7, 38.1], [114.6, 36.5], [116.0, 37.1], [117.0, 36.6], [118.3, 36.8], [117.0, 35.6], [119.3, 35.6], [115.6, 34.45], [117.2, 34.3],

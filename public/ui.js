@@ -36,7 +36,7 @@ function resize(force) {
 function zoomAt(mx, my, f) { const ns = clamp(view.s * f, view.fit * 0.55, view.fit * 5.5 * ZS); const k = ns / view.s; view.x = mx - (mx - view.x) * k; view.y = my - (my - view.y) * k; view.s = ns; clampView(); }
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const ZS = Sim.H / 221;
-const GEO = [['백두산', 128.08, 42.06, 'm'], ['관모봉', 129.2, 41.8, 'm'], ['개마고원', 127.4, 40.85, 'm'], ['묘향산', 126.2, 40.05, 'm'], ['금강산', 128.15, 38.7, 'm'], ['설악산', 128.47, 38.17, 'm'], ['오대산', 128.6, 37.85, 'm'], ['태백산', 128.92, 37.15, 'm'], ['소백산', 128.48, 37.0, 'm'], ['속리산', 127.87, 36.59, 'm'], ['덕유산', 127.75, 35.91, 'm'], ['지리산', 127.73, 35.39, 'm'], ['한라산', 126.53, 33.42, 'm'], ['압록강', 125.4, 40.48, 'r'], ['두만강', 129.6, 42.38, 'r'], ['대동강', 125.95, 39.25, 'r'], ['청천강', 125.9, 39.75, 'r'], ['한강', 127.0, 37.62, 'r'], ['임진강', 127.0, 37.95, 'r'], ['금강', 127.0, 36.32, 'r'], ['낙동강', 128.55, 35.75, 'r'], ['영산강', 126.75, 35.1, 'r'], ['섬진강', 127.55, 35.25, 'r'], ['남강', 128.05, 35.3, 'r'], ['요하', 122.6, 41.5, 'r'], ['송화강', 126.5, 44.6, 'r'], ['목단강', 129.45, 45.1, 'r'], ['혼강', 125.8, 41.65, 'r'], ['천산', 123.0, 40.65, 'm'], ['장광재령', 128.6, 44.35, 'm'], ['완다산', 131.4, 45.35, 'm'], ['만주 벌판', 124.3, 44.0, 'p'], ['요동', 122.9, 40.2, 'p'], ['연해주', 131.6, 44.6, 'p'], ['대마도', 129.36, 34.62, 'p'], ['규슈', 130.8, 33.2, 'p'], ['시코쿠', 133.6, 33.75, 'p'], ['혼슈', 139.2, 36.9, 'p'], ['기내', 135.75, 34.85, 'p'], ['에조', 142.8, 43.4, 'p'], ['가라후토', 142.6, 48.6, 'p'], ['류큐', 129.4, 28.75, 'p'], ['흑룡강', 131.5, 49.6, 'p'], ['울릉도', 130.87, 37.66, 'p'], ['독도', 131.87, 37.36, 'p'], ['후지산', 138.73, 35.42, 'm'], ['대흥안령', 121.6, 49.2, 'm'], ['산동', 118.6, 36.4, 'p'], ['탐라', 126.55, 33.62, 'p'], ['태항산', 114.85, 37.6, 'm'], ['연산', 117.5, 40.75, 'm'], ['태산', 117.1, 36.4, 'm'], ['황하', 116.6, 36.55, 'r'], ['회수', 117.4, 33.15, 'r'], ['장강', 117.8, 31.15, 'r'], ['시라무렌', 119.0, 43.55, 'r'], ['화북 평원', 116.0, 37.8, 'p'], ['요서', 119.6, 41.2, 'p'], ['거란 초원', 118.3, 44.6, 'p'], ['몽골 고원', 115.8, 47.5, 'p'], ['회수 유역', 117.0, 33.6, 'p'], ['강남', 117.5, 29.0, 'p']].map(g => { const p = Sim.ll(g[1], g[2]); return [g[0], p[0], p[1], g[3]]; }).concat(Sim.GEO_LAKES.map(l => { const p = Sim.ll(l[1], l[2]); return [l[0], p[0], p[1] + 1.8, 'l']; }));
+const GEO = [['백두산', 128.08, 42.06, 'm'], ['관모봉', 129.2, 41.8, 'm'], ['개마고원', 127.4, 40.85, 'm'], ['묘향산', 126.2, 40.05, 'm'], ['금강산', 128.15, 38.7, 'm'], ['설악산', 128.47, 38.17, 'm'], ['오대산', 128.6, 37.85, 'm'], ['태백산', 128.92, 37.15, 'm'], ['소백산', 128.48, 37.0, 'm'], ['속리산', 127.87, 36.59, 'm'], ['덕유산', 127.75, 35.91, 'm'], ['지리산', 127.73, 35.39, 'm'], ['한라산', 126.53, 33.42, 'm'], ['압록강', 125.4, 40.48, 'r'], ['두만강', 129.6, 42.38, 'r'], ['대동강', 125.95, 39.25, 'r'], ['청천강', 125.9, 39.75, 'r'], ['한강', 127.0, 37.62, 'r'], ['임진강', 127.0, 37.95, 'r'], ['금강', 127.0, 36.32, 'r'], ['낙동강', 128.55, 35.75, 'r'], ['영산강', 126.75, 35.1, 'r'], ['섬진강', 127.55, 35.25, 'r'], ['남강', 128.05, 35.3, 'r'], ['요하', 122.6, 41.5, 'r'], ['송화강', 126.5, 44.6, 'r'], ['목단강', 129.45, 45.1, 'r'], ['혼강', 125.8, 41.65, 'r'], ['천산', 123.0, 40.65, 'm'], ['장광재령', 128.6, 44.35, 'm'], ['완다산', 131.4, 45.35, 'm'], ['만주 벌판', 124.3, 44.0, 'p'], ['요동', 122.9, 40.2, 'p'], ['연해주', 131.6, 44.6, 'p'], ['대마도', 129.36, 34.62, 'p'], ['규슈', 130.8, 33.2, 'p'], ['시코쿠', 133.6, 33.75, 'p'], ['혼슈', 139.2, 36.9, 'p'], ['기내', 135.75, 34.85, 'p'], ['에조', 142.8, 43.4, 'p'], ['가라후토', 142.6, 48.6, 'p'], ['흑룡강', 131.5, 49.6, 'p'], ['울릉도', 130.87, 37.66, 'p'], ['독도', 131.87, 37.36, 'p'], ['후지산', 138.73, 35.42, 'm'], ['대흥안령', 121.6, 49.2, 'm'], ['산동', 118.6, 36.4, 'p'], ['탐라', 126.55, 33.62, 'p'], ['태항산', 114.85, 37.6, 'm'], ['연산', 117.5, 40.75, 'm'], ['태산', 117.1, 36.4, 'm'], ['황하', 116.6, 36.55, 'r'], ['회수', 117.4, 33.15, 'r'], ['장강', 117.8, 31.15, 'r'], ['시라무렌', 119.0, 43.55, 'r'], ['화북 평원', 116.0, 37.8, 'p'], ['요서', 119.6, 41.2, 'p'], ['거란 초원', 118.3, 44.6, 'p'], ['몽골 고원', 115.8, 47.5, 'p'], ['회수 유역', 117.0, 33.6, 'p'], ['강남', 118.0, 30.9, 'p']].map(g => { const p = Sim.ll(g[1], g[2]); return [g[0], p[0], p[1], g[3]]; }).concat(Sim.GEO_LAKES.map(l => { const p = Sim.ll(l[1], l[2]); return [l[0], p[0], p[1] + 1.8, 'l']; }));
 // ---------- settings ----------
 const SET_ROWS = [
   ['fps', '프레임 제한', [[30, '30'], [60, '60'], [120, '120'], [240, '240'], [0, '무제한']]],
@@ -990,9 +990,12 @@ function tick(now) {
   if (useTimer) setTimeout(tick, 0); else requestAnimationFrame(tick);
 }
 // 초당 프레임이 목표의 75% 아래로 3초 이어지면 해상도를 한 단계 낮추고, 목표의 92% 위로 10초 이어지면 한 단계 올린다
-let fpsLowN = 0, fpsHighN = 0;
+let fpsLowN = 0, fpsHighN = 0, fpsGrace = 0;
+// 다른 앱·탭에 갔다 돌아오면: 숨어 있던 시간이 '느린 프레임'으로 잡혀 해상도를 괜히 낮추고(그때마다 화면을 다시 만들어 또 끊기고),
+// 밀린 시간을 따라잡느라 한동안 무거웠다. 돌아온 순간 시계와 프레임 기록을 새로 시작하고, 3초 동안은 해상도를 건드리지 않는다.
+document.addEventListener('visibilitychange', () => { if (document.hidden) return; const now = performance.now(); last = now; lastDraw = 0; fpsT = now; fpsN = 0; fpsLowN = fpsHighN = 0; fpsGrace = now + 3000; simAcc = 0; frameAvgMs = 16; });
 function guardFps(fps, cap) {
-  if (!cfg.auto || document.hidden) { fpsLowN = fpsHighN = 0; return; }
+  if (!cfg.auto || document.hidden || performance.now() < fpsGrace) { fpsLowN = fpsHighN = 0; return; }
   const target = Math.min(60, rafHz || 60, cap || 240);
   if (fps < target * 0.75) { fpsLowN++; fpsHighN = 0; } else if (fps > target * 0.92) { fpsHighN++; fpsLowN = 0; } else { fpsLowN = 0; fpsHighN = 0; }
   if (fpsLowN >= 3 && dynScale > 0.5) { dynScale = Math.max(0.5, +(dynScale * 0.8).toFixed(3)); fpsLowN = 0; resize(true); }
@@ -1448,7 +1451,7 @@ const SLOTS = [['auto', '자동 저장'], ['s1', '저장 1'], ['s2', '저장 2']
 let saving = false, autoOn = true, lastAuto = performance.now();
 try { autoOn = localStorage.getItem('kwb-autosave') !== '0'; } catch (e) {}
 // 지도 크기 표시: 지도가 넓어지기 전(예전 판)의 저장은 이어 갈 수 없다
-const MAPKEY = Sim.W + 'x' + Sim.H, oldMap = m => !!m && m.map !== MAPKEY;
+const MAPKEY = Sim.W + 'x' + Sim.H, oldMap = m => !!m && m.map !== MAPKEY && m.map !== Sim.W + 'x761'; // v3.0(812×761) 저장은 잘라서 이어 갈 수 있다
 function worldMeta() {
   const S = Sim.S, t = Sim.totals(); let top = null;
   for (const f of S.facs.values()) if (!f.bandit && (!top || f.pop > top.pop)) top = f;
@@ -1462,7 +1465,7 @@ function metaText(m) {
 }
 async function saveTo(slot, quiet) {
   if (saving || !Sim.S) return false; saving = true;
-  try { const rec = await KWSave.pack(Sim.exportState(), worldMeta()); await KWSave.put(slot, rec); if (slot !== 'auto') achSaved = true; if (!quiet) toast((SLOTS.find(x => x[0] === slot) || [, slot])[1] + '에 저장했습니다.'); return true; }
+  try { await KWSave.saveSlot(slot, Sim.exportState(), worldMeta()); if (slot !== 'auto') achSaved = true; if (!quiet) toast((SLOTS.find(x => x[0] === slot) || [, slot])[1] + '에 저장했습니다.'); return true; }
   catch (e) { if (!quiet) toast('저장하지 못했습니다: ' + (e && e.message || e)); console.warn('저장 실패', e); return false; }
   finally { saving = false; }
 }
@@ -1511,7 +1514,7 @@ $('save-import-btn').addEventListener('click', () => $('save-import').click());
 $('save-import').addEventListener('change', async () => { const f = $('save-import').files[0]; $('save-import').value = ''; if (!f) return; if (await loadRec({ data: f }, f.name.replace(/\.kwb$/, ''))) closeSaves(); });
 // 자동 저장: 3분마다(세계가 흐르고 있을 때), 멈춤을 눌렀을 때, 창을 닫거나 다른 앱으로 넘어갈 때.
 // 저장 한 번에 수십 ms가 들어 화면이 살짝 멈추므로 너무 자주 하지 않는다
-const AUTO_MS = 180000;
+const AUTO_MS = 300000; // 5분마다 (나갈 때·멈출 때도 저장한다)
 setInterval(() => { if (autoOn && st.speed > 0 && Sim.S && Sim.S.year > 0 && performance.now() - lastAuto > AUTO_MS) { lastAuto = performance.now(); saveTo('auto', true); } }, 5000);
 document.querySelectorAll('[data-speed="0"]').forEach(b => b.addEventListener('click', () => { if (autoOn && Sim.S && Sim.S.year > 0 && performance.now() - lastAuto > 3000) { lastAuto = performance.now(); saveTo('auto', true); } }));
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden' && autoOn && Sim.S && Sim.S.year > 0) { lastAuto = performance.now(); saveTo('auto', true); } });
