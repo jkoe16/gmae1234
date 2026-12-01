@@ -1,3 +1,5 @@
 node_modules/
 app/www/
 app/android/
+desktop/www/
+desktop/dist/

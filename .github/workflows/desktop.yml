@@ -1,0 +1,58 @@
+name: 컴퓨터용 설치 파일
+
+on:
+  push:
+    branches: [main]
+    paths: ['public/**', 'desktop/**', '.github/workflows/desktop.yml']
+  pull_request:
+    paths: ['public/**', 'desktop/**', '.github/workflows/desktop.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: desktop-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: 게임 파일 넣기
+        working-directory: desktop
+        run: |
+          rm -rf www && cp -r ../public www
+          echo '{"build": ${{ github.run_number }}, "sha": "'${GITHUB_SHA::7}'"}' > www/desk.json && cat www/desk.json
+          VER=$(node -p "require('../package.json').version")
+          node -e "const f='package.json',p=require('./'+f);p.version='$VER';require('fs').writeFileSync(f,JSON.stringify(p,null,2))"
+      - name: 설치 파일 만들기
+        working-directory: desktop
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+        run: |
+          npm install --no-audit --no-fund
+          npx electron-builder --win nsis --publish never
+          ls -l dist/*.exe
+          cp dist/korea-worldbox-setup.exe ../korea-worldbox-setup.exe
+      - name: Releases에 올리기
+        if: github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          VER=$(node -p "require('./package.json').version")
+          gh release delete windows --yes --cleanup-tag || true
+          gh release create windows korea-worldbox-setup.exe --title "한반도 월드박스 컴퓨터용 (v$VER, build ${{ github.run_number }})" --latest=false \
+            --notes "Windows 컴퓨터에서 korea-worldbox-setup.exe를 받아 실행하면 설치되고 바탕화면에 아이콘이 생깁니다. 'Windows의 PC 보호' 창이 뜨면 '추가 정보' → '실행'을 누르세요. 인터넷 없이도 돌아갑니다. (커밋 ${GITHUB_SHA::7})"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: korea-worldbox-windows
+          path: korea-worldbox-setup.exe

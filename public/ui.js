@@ -1645,32 +1645,37 @@ let installEvt = window.__bip || null;
 if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
   window.addEventListener('load', () => { navigator.serviceWorker.register('sw.js').catch(e => console.warn('서비스 워커 등록 실패', e)); });
 }
-const isStandalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true || !!window.Capacitor; // Capacitor = 안드로이드 APK 안
+const IS_DESK = /Electron\//.test(navigator.userAgent); // 컴퓨터용 앱(Electron) 안
+const isStandalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true || !!window.Capacitor || IS_DESK; // Capacitor = 안드로이드 APK 안
 if (isStandalone()) $('install-app').hidden = true; // 이미 앱으로 열었으면 단추가 필요 없다
 window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; window.__bip = e; });
 window.addEventListener('appinstalled', () => { installEvt = null; $('install-app').hidden = true; $('inst').hidden = true; toast('설치했습니다. 이제 인터넷 없이도 켤 수 있습니다.'); });
 // 브라우저가 바로 설치 창을 띄울 수 있으면 띄우고, 아니면 이 기기·브라우저에 맞는 설치 방법을 보여 준다
 const APK_URL = 'https://github.com/jkoe16/gmae1234/releases/download/android/korea-worldbox.apk';
+const EXE_URL = 'https://github.com/jkoe16/gmae1234/releases/download/windows/korea-worldbox-setup.exe';
 // APK 앱 안: 인터넷이 되면 GitHub에 더 새 APK가 올라왔는지 보고, 있으면 위에 '업데이트' 띠를 띄운다.
 // 앱에 든 apk.json(빌드 번호)과 Releases의 android 제목에 적힌 build 번호를 견준다. 인터넷이 없으면 조용히 넘어간다.
-async function checkApkUpdate() {
-  if (!window.Capacitor || !navigator.onLine) return;
+// 컴퓨터용 앱도 같은 방식: 앱에 든 desk.json과 Releases의 windows 제목에 적힌 build 번호를 견준다.
+async function checkAppUpdate() {
+  const kind = window.Capacitor ? { file: 'apk.json', tag: 'android', url: APK_URL, skip: 'kwb-apk-skip', how: '받은 APK를 열어 설치하면 저장한 세계는 그대로 남습니다.' }
+    : IS_DESK ? { file: 'desk.json', tag: 'windows', url: EXE_URL, skip: 'kwb-desk-skip', how: '받은 설치 파일을 실행하면 새 버전으로 바뀌고 저장한 세계는 그대로 남습니다.' } : null;
+  if (!kind || !navigator.onLine) return;
   try {
-    const mine = await (await fetch('apk.json', { cache: 'no-store' })).json();
+    const mine = await (await fetch(kind.file, { cache: 'no-store' })).json();
     const ctl = new AbortController(); setTimeout(() => ctl.abort(), 8000);
-    const rel = await (await fetch('https://api.github.com/repos/jkoe16/gmae1234/releases/tags/android', { cache: 'no-store', signal: ctl.signal, headers: { Accept: 'application/vnd.github+json' } })).json();
+    const rel = await (await fetch('https://api.github.com/repos/jkoe16/gmae1234/releases/tags/' + kind.tag, { cache: 'no-store', signal: ctl.signal, headers: { Accept: 'application/vnd.github+json' } })).json();
     const m = /build (\d+)/.exec(rel && rel.name || ''); const latest = m ? +m[1] : 0;
     if (!(latest > (+mine.build || 0))) return;
-    let skip = 0; try { skip = +localStorage.getItem('kwb-apk-skip') || 0; } catch (e) {}
+    let skip = 0; try { skip = +localStorage.getItem(kind.skip) || 0; } catch (e) {}
     if (skip >= latest) return;
     const bar = document.createElement('div'); bar.className = 'updbar'; bar.setAttribute('role', 'status');
-    bar.innerHTML = '<span>🆕 게임 새 버전이 나왔어요</span><a class="upd-go" href="' + APK_URL + '">업데이트 받기</a><button type="button" class="upd-x" aria-label="나중에">×</button>';
-    bar.querySelector('.upd-x').addEventListener('click', () => { try { localStorage.setItem('kwb-apk-skip', String(latest)); } catch (e) {} bar.remove(); });
-    bar.querySelector('.upd-go').addEventListener('click', () => { toast('받은 APK를 열어 설치하면 저장한 세계는 그대로 남습니다.'); });
+    bar.innerHTML = '<span>🆕 게임 새 버전이 나왔어요</span><a class="upd-go" href="' + kind.url + '">업데이트 받기</a><button type="button" class="upd-x" aria-label="나중에">×</button>';
+    bar.querySelector('.upd-x').addEventListener('click', () => { try { localStorage.setItem(kind.skip, String(latest)); } catch (e) {} bar.remove(); });
+    bar.querySelector('.upd-go').addEventListener('click', () => { toast(kind.how); });
     document.body.appendChild(bar);
   } catch (e) { /* 인터넷이 끊겼거나 GitHub가 답하지 않으면 다음에 다시 본다 */ }
 }
-setTimeout(checkApkUpdate, 3000);
+setTimeout(checkAppUpdate, 3000);
 function installHelp() {
   const ua = navigator.userAgent, ios = /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
   const android = /Android/.test(ua), samsung = /SamsungBrowser/.test(ua), edge = /Edg\//.test(ua), firefox = /Firefox|FxiOS/.test(ua), chrome = /Chrome|CriOS/.test(ua) && !edge && !samsung;
@@ -1688,6 +1693,13 @@ function installHelp() {
   else steps = ['브라우저 메뉴에서 <b>앱 설치</b> 또는 <b>홈 화면에 추가</b>를 찾아 눌러 주세요.', '크롬·엣지·사파리에서 가장 잘 됩니다.'];
   const list = '<ol class="inst-steps">' + steps.map(x => '<li>' + x + '</li>').join('') + '</ol>';
   // 안드로이드: 앱 파일(APK)로 받기를 맨 위에, 브라우저 설치는 그 아래에
+  const win = /Windows NT/.test(ua) && !android;
+  if (win) { // Windows 컴퓨터: 설치 파일 받기를 맨 위에
+    $('inst-body').innerHTML = '<div class="inst-pick"><a class="inst-apk" href="' + EXE_URL + '" rel="noopener">💻 Windows용 설치 파일 받기</a>'
+      + '<p class="muted small">받은 <b>korea-worldbox-setup.exe</b>를 실행하면 바로 설치되고 바탕화면에 아이콘이 생깁니다. <b>Windows의 PC 보호</b> 파란 창이 뜨면 <b>추가 정보</b> → <b>실행</b>을 누르세요. 새 버전도 같은 곳에서 받아 실행하면 저장한 세계가 그대로 남습니다.</p>'
+      + (installEvt ? '<button type="button" class="inst-pwa" id="inst-pwa">🌐 파일 없이 브라우저 앱으로 설치</button>' : '') + '</div>'
+      + (installEvt ? '' : '<h4>또는 브라우저 앱으로 설치</h4>' + list);
+  } else
   $('inst-body').innerHTML = android
     ? '<div class="inst-pick"><a class="inst-apk" href="' + APK_URL + '" rel="noopener">📦 APK 파일 받기</a>'
       + '<p class="muted small">받은 파일을 열어 설치하세요. 처음 한 번은 <b>알 수 없는 앱 설치</b>를 허용해야 합니다. 새 버전을 덮어 깔아도 저장은 남습니다.</p>'
@@ -1698,7 +1710,7 @@ function installHelp() {
   $('inst').hidden = false; $('inst-ok').focus();
 }
 $('install-app').addEventListener('click', async () => {
-  if (/Android/.test(navigator.userAgent) && !window.Capacitor) { installHelp(); return; } // 안드로이드는 APK와 바로 설치 중 고르게
+  if (/Android|Windows NT/.test(navigator.userAgent) && !window.Capacitor && !IS_DESK) { installHelp(); return; } // 안드로이드는 APK와 바로 설치 중 고르게
   if (installEvt) { const ev = installEvt; installEvt = null; window.__bip = null; ev.prompt(); try { const r = await ev.userChoice; if (r && r.outcome === 'accepted') return; } catch (e) {} return; }
   if (isStandalone()) { toast('이미 앱으로 열려 있습니다.'); return; }
   installHelp();
