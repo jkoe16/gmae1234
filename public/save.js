@@ -8,6 +8,8 @@ const KWSave = (() => {
   const MAGIC = 'KWB1';
   const TA = { Int8Array, Uint8Array, Uint8ClampedArray, Int16Array, Uint16Array, Int32Array, Uint32Array, Float32Array, Float64Array };
 
+  // 저장하지 않는 칸: 불러올 때 지형으로 다시 센다 (고을의 논밭 후보 cand·그 테두리 cbox)
+  const SKIP = new Set(['cand', 'cbox']);
   function encode(root) {
     const ids = new Map(), bufs = []; let off = 0;
     const enc = v => {
@@ -22,7 +24,7 @@ const KWSave = (() => {
       if (ArrayBuffer.isView(v)) {
         const c = v.constructor.name, bytes = new Uint8Array(v.buffer, v.byteOffset, v.byteLength);
         const pad = (8 - (off % 8)) % 8; if (pad) { bufs.push(new Uint8Array(pad)); off += pad; }
-        const o = off; bufs.push(bytes.slice()); off += bytes.length;
+        const o = off; bufs.push(bytes); off += bytes.length; // Blob이 만들어질 때 한 번 복사되므로 미리 복사하지 않는다
         return { $t: id, c, o, n: v.length };
       }
       if (Array.isArray(v)) {
@@ -32,7 +34,7 @@ const KWSave = (() => {
         const a = new Array(v.length); for (let i = 0; i < v.length; i++) a[i] = enc(v[i]); return { $a: id, v: a }; }
       if (v instanceof Map) { const a = []; for (const [k, x] of v) a.push([enc(k), enc(x)]); return { $m: id, v: a }; }
       if (v instanceof Set) { const a = []; for (const x of v) a.push(enc(x)); return { $s: id, v: a }; }
-      const o = {}; for (const k of Object.keys(v)) { const x = v[k]; if (typeof x === 'function') continue; o[k] = enc(x); } return { $o: id, v: o };
+      const o = {}; for (const k of Object.keys(v)) { const x = v[k]; if (typeof x === 'function' || SKIP.has(k)) continue; o[k] = enc(x); } return { $o: id, v: o };
     };
     const tree = enc(root);
     const json = new TextEncoder().encode(JSON.stringify(tree));
@@ -95,8 +97,23 @@ const KWSave = (() => {
 
   // 세계 → 저장 기록 { meta, data(Blob) }
   async function pack(state, meta) { const raw = encode(state); const data = await zip(raw); return { meta: Object.assign({ t: Date.now(), v: 1, raw: raw.size }, meta), data }; }
+  // 저장 칸에 쓰기: 압축·저장소 쓰기는 저장 일꾼(save-worker.js)에게 넘겨 화면이 멈추지 않게 한다. 일꾼을 못 쓰면 여기서 한다
+  let wk = null, wkId = 0; const wkWait = new Map();
+  function worker() {
+    if (wk === false) return null; if (wk) return wk;
+    try { wk = new Worker('save-worker.js');
+      wk.onmessage = e => { const c = wkWait.get(e.data.id); if (!c) return; wkWait.delete(e.data.id); if (e.data.ok) c[0](true); else c[1](new Error(e.data.err)); };
+      wk.onerror = ev => { if (ev && ev.preventDefault) ev.preventDefault(); wk = false; for (const c of wkWait.values()) c[1](new Error('저장 일꾼을 쓸 수 없습니다')); wkWait.clear(); };
+    } catch (e) { wk = false; }
+    return wk || null;
+  }
+  async function saveSlot(slot, state, meta) {
+    const raw = encode(state), m = Object.assign({ t: Date.now(), v: 1, raw: raw.size }, meta), w = worker();
+    if (w) { try { const buf = await raw.arrayBuffer(), id = ++wkId; return await new Promise((res, rej) => { wkWait.set(id, [res, rej]); w.postMessage({ id, slot, meta: m, buf, zip: canZip }, [buf]); }); } catch (e) { console.warn('저장 일꾼 실패, 직접 저장', e); } }
+    await put(slot, { meta: m, data: await zip(raw) }); return true;
+  }
   async function unpack(rec) { if (!rec || !rec.data) throw new Error('저장된 세계가 없습니다'); return decode(await unzip(rec.data)); }
 
-  return { encode, decode, zip, unzip, put, get, del, list, pack, unpack, canZip };
+  return { encode, decode, zip, unzip, put, get, del, list, pack, unpack, canZip, saveSlot };
 })();
 window.KWSave = KWSave;

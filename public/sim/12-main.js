@@ -110,19 +110,56 @@ function takeSnap() {
 function frameBudget(n) { FF.per = n; }
 // ---------- 저장·불러오기 ----------
 // 지형(T)은 씨앗으로 언제든 똑같이 다시 만들 수 있으므로 저장하지 않는다. 세계 상태(S)와 난수 상태만 담는다.
-function exportState() { return { v: 1, map: W + 'x' + H, S, rng: RNG_A, wseed: WSEED, tseed: T.seed, seasonSets }; }
+// 저장을 가볍게: 칸마다 하나씩인 큰 배열 중 대부분 비어 있는 것(성벽·논밭 주인)은 채워진 칸만 적고,
+// 다시 셀 수 있는 것(_best: 칸마다 가장 가까운 고을까지의 거리, byFac)은 빼고 불러올 때 다시 만든다.
+// (v3.0.1: 저장 한 번이 21MB를 만들어 3분마다 화면이 0.5초씩 멈췄다)
+const SPARSE = [['wallG', -1], ['wallSeg', -1], ['wallHp', 0], ['claim', -1]];
+function sparsePack(a, empty) { let n = 0; for (let i = 0; i < a.length; i++) if (a[i] !== empty) n++; const I = new Int32Array(n), V = new a.constructor(n); n = 0; for (let i = 0; i < a.length; i++) if (a[i] !== empty) { I[n] = i; V[n++] = a[i]; } return { n: a.length, e: empty, I, V }; }
+function sparseUnpack(p) { const a = new p.V.constructor(p.n); if (p.e !== 0) a.fill(p.e); for (let k = 0; k < p.I.length; k++) a[p.I[k]] = p.V[k]; return a; }
+function exportState() {
+  const S2 = Object.assign({}, S), sp = {}; delete S2._best; delete S2.byFac;
+  for (const [k, e] of SPARSE) if (S[k]) { sp[k] = sparsePack(S[k], e); delete S2[k]; }
+  return { v: 2, map: W + 'x' + H, S: S2, sp, rng: RNG_A, wseed: WSEED, tseed: T.seed, seasonSets };
+}
+// 칸마다 '고을까지 거리/반경²'(_best)를 영토 주인(ownerSet)과 칠할 때 적어 둔 자리·반경(terrKeys)으로 다시 셈한다 (rasterTerr와 같은 식이라 값이 똑같다)
+function rebuildBest() {
+  const best = S._best = new Float32Array(W * H).fill(1e9), ows = S.ownerSet, keys = S.terrKeys; if (!keys) return;
+  for (let i = 0; i < ows.length; i++) { const sid = ows[i]; if (sid < 0) continue; const k = keys.get(sid); if (!k) continue;
+    const x = i % W, y = (i / W) | 0, R = k[2], R2 = R * R, inv = 1 / R2, dy = y + 0.5 - k[1], dx = x + 0.5 - k[0]; best[i] = (dx * dx + dy * dy) * inv; }
+}
 function importState(o) {
   if (!o || !o.S || !o.S.sets) throw new Error('세계 기록이 온전하지 않습니다');
   // 지도 크기가 다른(예전 판의) 저장은 영토 칸 수가 맞지 않아 이어 갈 수 없다
-  if ((o.map && o.map !== W + 'x' + H) || !o.S.owner || o.S.owner.length !== W * H) throw new Error('지도가 넓어지기 전(예전 판)의 저장이라 불러올 수 없습니다');
+  // v3.0(812×761) 저장은 아래쪽(남쪽) 줄만 잘라 이어 간다: 칸 크기·위쪽 기준이 같아 남은 칸의 번호가 그대로다
+  const crop = o.map === W + 'x761' && H < 761 && o.S.owner && o.S.owner.length === W * 761;
+  if (!crop && ((o.map && o.map !== W + 'x' + H) || !o.S.owner || o.S.owner.length !== W * H)) throw new Error('지도가 넓어지기 전(예전 판)의 저장이라 불러올 수 없습니다');
+  if (crop) cropSave(o, W * 761);
   if (!T || T.seed !== o.tseed) { T = genTerrain(o.tseed); T.seed = o.tseed; }
   setCapFromT();
   WSEED = o.wseed >>> 0; RNG_A = o.rng | 0; rnd = rngNext;
   S = o.S; seasonSets = o.seasonSets || [];
+  if (o.sp) for (const k in o.sp) S[k] = sparseUnpack(o.sp[k]);
+  if (!S._best) rebuildBest();
+  for (const s of S.sets.values()) if (!s.cand) s.cand = candOf(s.cx, s.cy);
   // 길찾기 기억은 다시 만들면 된다
   SEA.clear(); seaCells = 0; seaJobReset(); FF.cache.clear();
   rebuildByFac(); S.ver = (S.ver || 0) + 1; S.terrVer = (S.terrVer || 0) + 1;
   return S;
+}
+// 예전 판 저장의 칸 배열을 지금 크기로 자르고, 잘려 나간 남쪽 바다·섬에 있던 고을·군대·배 따위를 없앤다
+function cropSave(o, N0) {
+  const N = W * H, cut = a => (ArrayBuffer.isView(a) && a.length === N0) ? a.slice(0, N) : a, S0 = o.S;
+  for (const k of Object.keys(S0)) S0[k] = cut(S0[k]);
+  if (S0.tj) { S0.tj.b = cut(S0.tj.b); S0.tj.o = cut(S0.tj.o); S0.tj.s = cut(S0.tj.s); }
+  if (o.sp) for (const k in o.sp) { const p = o.sp[k]; if (p.n === N0) { const keep = []; for (let q = 0; q < p.I.length; q++) if (p.I[q] < N) keep.push(q); p.I = Int32Array.from(keep, q => p.I[q]); p.V = p.V.constructor.from(keep, q => p.V[q]); p.n = N; } }
+  const inside = e => !e || !(e.y >= H - 0.5);
+  for (const k of ['armies', 'ships', 'caravans', 'humans', 'beasts', 'fx', 'zones', 'wrecks', 'sfx', 'nbs']) if (Array.isArray(S0[k])) S0[k] = S0[k].filter(inside);
+  const gone = []; for (const s of S0.sets.values()) if (!inside(s)) gone.push(s);
+  for (const s of gone) { for (const i of s.farm || []) if (i < N && S0.claim && S0.claim[i] === s.id) S0.claim[i] = -1; S0.sets.delete(s.id); }
+  if (gone.length) { const ids = new Set(gone.map(s => s.id)); S0.armies = S0.armies.filter(a => !ids.has(a.tid) || (a.state = 'return')); }
+  if (S0.terrBox) S0.terrBox[3] = Math.min(S0.terrBox[3], H - 1); if (S0.terrDirty) S0.terrDirty[3] = Math.min(S0.terrDirty[3], H - 1);
+  if (o.seasonSets) o.seasonSets = o.seasonSets.filter(s => inside(s));
+  o.map = W + 'x' + H;
 }
 function getSeed() { return WSEED; }
 const Sim = { getSeed, OP_KIND, opOf, FTRAITS, GTRAITS, FT_MAX, FT_BASE, GT_MAX, GT_BASE, toggleTrait, toggleGTrait, ADM_RANKS, ADM_XP, VET_NAMES, VET_XP, CULTURES, TALENT_TYPES, GEO_LAKES, frameBudget, STYLES, SHIPS, GEN_RANKS, GEN_XP, SC, HAN_R, BEASTS, summonBeast, GOODS, equip, WALL_HP, godWall, godDismantle, TRAITS, POLS, POL_NAME, POL_FX, setPolicy, W, H, K: 8, SEASON_LEN, RANKS, SEASONS, GOV, init, update, summon, smite, addZone, setMode, setGov, totals, facName, setName, defend, get S() { return S; }, get T() { return T; }, ll, seasonStep, flushSeason, exportState, importState, takeSnap, SNAP_F, get seasonBusy() { return !!(S && S.sphase > 0); } };
