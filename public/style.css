@@ -527,3 +527,4 @@ html.mobile.short.sheet-open .side::before { display: none; }
 /* 가로 화면의 창(설정·역사·시험 등)은 가운데에 알맞은 너비로 */
 html.mobile.short .modal { align-items: center; padding: 8px; }
 html.mobile.short .mbox { width: min(640px, 100%); max-height: calc(100svh - 16px); border-radius: 16px; padding-bottom: 14px; }
+html.mobile input[type="range"] { height: 28px; }
