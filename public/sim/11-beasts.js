@@ -16,6 +16,7 @@ function summonBeast(type, x, y) {
   const b = { size: type === 'bulgasari' ? 0.4 : 1, id: ++S.bidc, type, x: bx, y: by, hx: bx, hy: by, tx: bx, ty: by, hp: B.hp, maxhp: B.hp, cd: 1, think: 0, state: 'wander', rest: 0, age: 0, kills: 0, fid: -2, hdx: 1, hdy: 0, stuck: 0, tid: -1, mode: 'steal', loot: 0, court: 0, exposed: false, logT: -99 };
   if (type === 'bulgasari') b.size = 0.4;
   S.beasts.push(b); S.fx.push({ t: 'glow', x: bx, y: by, age: 0, life: 1.2 });
+  if (S.trial) trialBeast();
   const near = nearestSet(bx, by, 30);
   const msg = (near ? setName(near) + ' 근처에 ' : '') + '신이 ' + B.name + '을(를) 풀어 놓았다.';
   log(msg, 'bad'); news('beast', B.name + ' 출몰', msg + ' ' + B.desc, bx, by);

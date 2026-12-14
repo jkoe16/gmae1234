@@ -1,4 +1,4 @@
-<!doctype html><html><head><meta charset=utf8><script src="ota-boot.js" data-v="3.3.0"></script><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style><script>/* 설치 창 신호는 일찍 올 수 있어 게임이 다 뜨기 전에 미리 받아 둔다 */window.addEventListener('beforeinstallprompt',function(e){e.preventDefault();window.__bip=e;});</script>
+<!doctype html><html><head><meta charset=utf8><script src="ota-boot.js" data-v="3.4.0"></script><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style><script>/* 설치 창 신호는 일찍 올 수 있어 게임이 다 뜨기 전에 미리 받아 둔다 */window.addEventListener('beforeinstallprompt',function(e){e.preventDefault();window.__bip=e;});</script>
 </head><body>
 <title>한반도 월드박스</title>
 <meta name="claude:viewport-fit-sides" content="cover">
@@ -25,7 +25,7 @@
     <div class="hright">
       <div class="date" id="date">태초 0년 · 봄</div>
       <div class="newbar" id="newbar"><button id="new-toggle" type="button" aria-expanded="false" aria-controls="newpop"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.7 3.8 5.7 3.8 9s-1.3 6.3-3.8 9c-2.5-2.7-3.8-5.7-3.8-9S9.5 5.7 12 3z"/></svg><span>새 세계</span></button><button id="install-app" type="button" aria-haspopup="dialog"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg><span>설치</span></button><button id="open-hist" type="button" aria-haspopup="dialog"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h10a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3z"/><path d="M5 17a3 3 0 0 1 3-3h10M9 8h6"/></svg><span>역사</span></button><button id="open-save" type="button" aria-haspopup="dialog"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h11l3 3v13H5z"/><path d="M8 4v5h7V4M8 20v-6h8v6"/></svg><span>저장</span></button><button id="open-set" type="button" aria-haspopup="dialog"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2.8v2.6M12 18.6v2.6M2.8 12h2.6M18.6 12h2.6M5.5 5.5l1.8 1.8M16.7 16.7l1.8 1.8M5.5 18.5l1.8-1.8M16.7 7.3l1.8-1.8"/></svg><span>설정</span></button>
-        <div class="newpop" id="newpop"><label class="seedbox" for="seed" title="같은 씨앗이면 같은 세계가 만들어집니다">씨앗 <input id="seed" type="text" inputmode="numeric" autocomplete="off" spellcheck="false" maxlength="24"></label><button id="seed-rand" type="button" title="새 씨앗 뽑기" aria-label="새 씨앗 뽑기">🎲</button><button id="seed-copy" type="button" title="지금 세계의 씨앗 복사" aria-label="지금 세계의 씨앗 복사">⧉</button><button id="new-tribes" type="button" class="primary">부족으로 시작</button><button id="new-empty" type="button">빈 땅에서 시작</button></div></div>
+        <div class="newpop" id="newpop"><label class="seedbox" for="seed" title="같은 씨앗이면 같은 세계가 만들어집니다">씨앗 <input id="seed" type="text" inputmode="numeric" autocomplete="off" spellcheck="false" maxlength="24"></label><button id="seed-rand" type="button" title="새 씨앗 뽑기" aria-label="새 씨앗 뽑기">🎲</button><button id="seed-copy" type="button" title="지금 세계의 씨앗 복사" aria-label="지금 세계의 씨앗 복사">⧉</button><button id="new-tribes" type="button" class="primary">부족으로 시작</button><button id="new-empty" type="button">빈 땅에서 시작</button><button id="open-trial" type="button" aria-haspopup="dialog">⚑ 신의 시험</button></div></div>
     </div>
   </header>
   <div class="layout">
@@ -52,7 +52,7 @@
       </div>
             <div id="beast-row" class="seg2" role="group" aria-label="요괴 고르기" hidden><button class="chip sm" type="button" data-beast="tiger" aria-pressed="true">호랑이</button><button class="chip sm" type="button" data-beast="jsb" aria-pressed="false">장산범</button><button class="chip sm" type="button" data-beast="dokkaebi" aria-pressed="false">도깨비</button><button class="chip sm" type="button" data-beast="gumiho" aria-pressed="false">구미호</button><button class="chip sm" type="button" data-beast="bulgasari" aria-pressed="false">불가사리</button></div>
       <div id="radius-row" hidden><label for="radius">범위</label><input id="radius" type="range" min="3" max="18" value="6"><span id="radius-val">6</span></div>
-      <div class="mapwrap" id="vp"><canvas id="map" aria-label="한반도 지도"></canvas><p class="hint" id="tool-tip" role="status"></p><div class="news" id="news" aria-live="polite"></div><div class="zoom"><button id="zin" type="button" aria-label="확대">+</button><button id="zout" type="button" aria-label="축소">−</button><button id="zfit" type="button" aria-label="전체 보기">전체</button><button id="zfull" type="button" aria-label="지도만 전체 화면으로 보기" title="지도만 전체 화면 (F)">⛶</button><button id="zdraw" type="button" aria-label="상황판 접기·펴기" title="상황판 접기·펴기">☰</button></div><div class="fullhint">Esc·F: 나가기 · Space: 멈춤 · 1~7: 속도</div><div class="help">휠 확대 · 끌어 이동 · 눌러 살펴보기</div><div class="resume" id="resume" hidden role="status"><span id="resume-msg"></span><button type="button" id="resume-go" class="primary">이어하기</button><button type="button" id="resume-x" aria-label="닫기">새로 시작</button></div><button type="button" class="mychip" id="mychip" hidden></button><div class="toast" id="toast" role="status"></div><div class="fpsbox" id="fpsbox" hidden></div></div>
+      <div class="mapwrap" id="vp"><canvas id="map" aria-label="한반도 지도"></canvas><p class="hint" id="tool-tip" role="status"></p><div class="news" id="news" aria-live="polite"></div><div class="zoom"><button id="zin" type="button" aria-label="확대">+</button><button id="zout" type="button" aria-label="축소">−</button><button id="zfit" type="button" aria-label="전체 보기">전체</button><button id="zfull" type="button" aria-label="지도만 전체 화면으로 보기" title="지도만 전체 화면 (F)">⛶</button><button id="zdraw" type="button" aria-label="상황판 접기·펴기" title="상황판 접기·펴기">☰</button></div><div class="fullhint">Esc·F: 나가기 · Space: 멈춤 · 1~7: 속도</div><div class="help">휠 확대 · 끌어 이동 · 눌러 살펴보기</div><div class="resume" id="resume" hidden role="status"><span id="resume-msg"></span><button type="button" id="resume-go" class="primary">이어하기</button><button type="button" id="resume-x" aria-label="닫기">새로 시작</button></div><div class="botchips"><button type="button" class="trialchip" id="trialchip" hidden></button><button type="button" class="mychip" id="mychip" hidden></button></div><div class="toast" id="toast" role="status"></div><div class="fpsbox" id="fpsbox" hidden></div></div>
     </section>
     <aside class="side" aria-label="상황판">
       <div class="mtabs" id="mtabs" role="group" aria-label="상황판 보기"><button class="chip" type="button" data-mt="status">상황</button><button class="chip" type="button" data-mt="sel">선택</button><button class="chip" type="button" data-mt="fac">세력</button><button class="chip" type="button" data-mt="eco">경제</button><button class="chip" type="button" data-mt="log">연대기</button><button class="chip sheet-x" type="button" id="sheet-x" aria-label="상황판 접기" hidden>▾</button></div>
@@ -118,6 +118,19 @@
   <p class="muted small" style="margin:12px 0 0">설치하면 아이콘이 생기고 인터넷 없이도 켜집니다.</p>
   <div class="mfoot"><button type="button" class="primary" id="inst-ok">알겠어요</button></div>
 </div></div>
+<div class="modal" id="trial" hidden><div class="mbox" role="dialog" aria-modal="true" aria-labelledby="trial-title">
+  <div class="mhead"><h2 id="trial-title">신의 시험</h2><button type="button" class="x" id="close-trial" aria-label="닫기">×</button></div>
+  <p class="muted small" style="margin:4px 0 0">과제 하나를 걸고 한 판을 치릅니다. 이루면 이기고, 기한을 넘기거나 나라가 무너지면 집니다.</p>
+  <div id="trial-now"></div>
+  <ul class="trials" id="trial-list"></ul>
+</div></div>
+<div class="modal" id="trialres" hidden><div class="mbox" role="dialog" aria-modal="true" aria-labelledby="tres-title">
+  <div class="tres-mark" id="tres-mark" aria-hidden="true">試</div>
+  <h2 id="tres-title" class="tres-h"></h2>
+  <p id="tres-why" class="tres-why"></p>
+  <dl class="kv" id="tres-kv"></dl>
+  <div class="mfoot"><button type="button" id="tres-again">새 세계에서 다시 도전</button><button type="button" id="tres-ok" class="primary">이 세계 계속 보기</button></div>
+</div></div>
 <div class="modal" id="kings" hidden><div class="mbox" role="dialog" aria-modal="true" aria-labelledby="kings-title">
   <div class="mhead"><h2 id="kings-title">왕조 연대기</h2><button type="button" class="x" id="close-kings" aria-label="닫기">×</button></div>
   <div id="kings-body"></div>
@@ -134,6 +147,7 @@
 <script src="sim/10-navy.js"></script>
 <script src="sim/11-beasts.js"></script>
 <script src="sim/12-main.js"></script>
+<script src="sim/13-trial.js"></script>
 <script src="save.js"></script>
 <script src="ui.js"></script>
 <script src="ota.js"></script>

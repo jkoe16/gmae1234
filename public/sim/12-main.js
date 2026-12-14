@@ -69,6 +69,7 @@ const SEASON_PHASES = [
     for (const f of S.facs.values()) { if (f.exp) for (const k in f.exp) f.exp[k] *= 0.5; if (f.partners) for (const k in f.partners) { f.partners[k] *= 0.5; if (!S.facs.has(+k) || f.partners[k] < 1) delete f.partners[k]; } }
   }
   if (S.oracle) oracleSeason();
+  if (S.trial) trialSeason();
   if (S.season === 0 && S.year % 2 === 0) takeSnap();
   if (S.season === 0) { let tp = 0, gdp = 0; for (const s of S.sets.values()) { tp += s.pop; gdp += s.gdp; } S.hist.push({ y: S.year, pop: tp + S.humans.length, f: S.facs.size, gdp }); if (S.hist.length > 160) S.hist.shift(); }
   S.ver++;

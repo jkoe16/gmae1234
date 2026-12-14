@@ -312,8 +312,11 @@ html.mobile .speed .chip { min-height: 40px; }
 .achs li.lock { opacity: .55; }
 .achs b { display: block; }
 .achs span { font-size: 12.5px; color: var(--muted); }
-.mychip { position: absolute; left: 10px; bottom: 40px; z-index: 5; max-width: calc(100% - 80px); padding: 6px 12px; border-radius: 999px; border: 1px solid rgba(240,213,138,.6); background: rgba(14,20,19,.88); color: #f6e7bd; font-size: 13px; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-html.mobile .mychip { bottom: 10px; min-height: 36px; }
+.botchips { position: absolute; left: 10px; bottom: 40px; z-index: 5; display: flex; flex-direction: column; align-items: flex-start; gap: 6px; max-width: calc(100% - 80px); pointer-events: none; }
+.botchips > * { pointer-events: auto; }
+html.mobile .botchips { bottom: 10px; }
+.mychip { position: static; max-width: calc(100% - 80px); padding: 6px 12px; border-radius: 999px; border: 1px solid rgba(240,213,138,.6); background: rgba(14,20,19,.88); color: #f6e7bd; font-size: 13px; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+html.mobile .mychip, html.mobile .trialchip { min-height: 36px; }
 html.mobile .achs { grid-template-columns: minmax(0, 1fr); }
 .mybtn { margin: 2px 0 8px; }
 .mybtn[aria-pressed="true"] { background: #f2c23a; color: #2a1e00; border-color: #c99a14; }
@@ -455,3 +458,26 @@ html.mobile .side::before { content: ""; display: block; width: 36px; height: 4p
 .updbar span { flex: 1; min-width: 0; }
 .updbar .upd-go { flex: none; padding: 8px 12px; border-radius: 8px; background: #f2c23a; color: #2a1e00; font-weight: 700; text-decoration: none; }
 .updbar .upd-x { flex: none; width: 36px; height: 36px; border: 0; background: none; color: #c4d6d0; font-size: 20px; }
+
+/* 신의 시험 */
+.trialchip { position: relative; max-width: 100%; padding: 6px 12px; border-radius: 999px; border: 1px solid rgba(255,210,63,.7); background: linear-gradient(90deg, rgba(255,210,63,.28) var(--p, 0%), rgba(14,20,19,.88) var(--p, 0%)); color: #fff3d0; font-size: 13px; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.trialchip b { font-family: "Gowun Batang", serif; color: #ffd23f; }
+.k-trial { --tagc: var(--gold); }
+.trial-now { margin: 12px 0 4px; padding: 10px 12px; border: 1px solid var(--gold); border-radius: 10px; display: grid; gap: 6px; }
+.trial-now .chip { justify-self: start; }
+.tbar { height: 8px; border-radius: 99px; background: var(--soft); overflow: hidden; }
+.tbar i { display: block; height: 100%; background: var(--gold); }
+.trials { list-style: none; margin: 12px 0 0; padding: 0; display: grid; gap: 10px; }
+.trials li { display: flex; gap: 12px; padding: 12px; border: 1px solid var(--line); border-radius: 10px; }
+.trials .tico { flex: none; width: 44px; height: 44px; border-radius: 10px; display: grid; place-items: center; font: 700 24px "Gowun Batang", serif; background: var(--soft); color: var(--gold); }
+.trials .tbody { display: grid; gap: 4px; min-width: 0; }
+.trials .tbody > span { font-size: 13.5px; }
+.tbtns { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
+.tbtns .chip { min-height: 36px; }
+.tbtns .chip.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+.tres-mark { width: 72px; height: 72px; margin: 4px auto 8px; border-radius: 50%; display: grid; place-items: center; font: 700 38px "Gowun Batang", serif; background: var(--soft); }
+.tres-mark.win { background: #ffd23f; color: #3a2500; }
+.tres-mark.lose { background: #5a2a2a; color: #f6d6d6; }
+.tres-h { text-align: center; margin: 0 0 6px; font-size: 20px; }
+.tres-why { text-align: center; margin: 0 0 12px; }
+html.mobile .newpop #open-trial { grid-column: span 4; min-height: 44px; }

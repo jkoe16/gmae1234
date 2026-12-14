@@ -182,8 +182,8 @@ function farmPol(f) { return (f && f.rank === 3 && f.pol) ? (f.pol.farm ? 1.08 :
 function capXY(f) { const c = S.sets.get(f.capital) || setsOf(f)[0]; return c ? [c.x, c.y] : [null, null]; }
 function sfx(type, x, y) { if (S.sfx && S.sfx.length < 40) S.sfx.push({ type, x, y }); }
 // 연표에 남길 큰 사건 (건국·멸망·합병·정변·반란·왕위·한강·개척·평화·재난·황당한 죽음)
-const CHRON_K = { oracle: 1, found: 1, end: 1, merge: 1, coup: 1, rebel: 1, succ: 1, han: 1, colony: 1, peace: 1, disaster: 1, absurd: 1, culture: 1 };
-function news(k, head, body, x, y) { head = josa(head); body = josa(body); if (CHRON_K[k]) { const C = S.chron || (S.chron = []); C.push({ yr: S.year, s: S.season, k, head, x, y }); if (C.length > 800) C.splice(0, C.length - 800); } const snd = { war: 'horn', found: 'gong', fall: 'gong', beast: 'roar', god: 'chime', coup: 'gong', end: 'gong' }[k]; if (snd) sfx(snd, x, y); S.news.push({ id: ++S.nidc, yr: S.year, s: S.season, k, head, body, x, y }); if (S.news.length > 240) S.news.shift(); }
+const CHRON_K = { trial: 1, oracle: 1, found: 1, end: 1, merge: 1, coup: 1, rebel: 1, succ: 1, han: 1, colony: 1, peace: 1, disaster: 1, absurd: 1, culture: 1 };
+function news(k, head, body, x, y) { head = josa(head); body = josa(body); if (CHRON_K[k]) { const C = S.chron || (S.chron = []); C.push({ yr: S.year, s: S.season, k, head, x, y }); if (C.length > 800) C.splice(0, C.length - 800); } const snd = { war: 'horn', found: 'gong', fall: 'gong', beast: 'roar', god: 'chime', trial: 'chime', coup: 'gong', end: 'gong' }[k]; if (snd) sfx(snd, x, y); S.news.push({ id: ++S.nidc, yr: S.year, s: S.season, k, head, body, x, y }); if (S.news.length > 240) S.news.shift(); }
 function applyPolicy(f, key, val, by) {
   if (f.rank !== 3 || !f.pol || !POLS[key] || val < 0 || val >= POLS[key].length || f.pol[key] === val) return false;
   f.pol[key] = val; const [x, y] = capXY(f); const txt = POL_NAME[key] + ' ' + POLS[key][val];
@@ -229,6 +229,7 @@ function warYear(f) {
   for (const k of Object.keys(f.war)) {
     const o = S.facs.get(+k); if (!o || o.bandit) { delete f.war[k]; continue; } if (f.id > o.id) continue;
     if (S.oracle && S.oracle.kind === 'take' && ((S.oracle.fid === f.id && S.oracle.tfid === o.id) || (S.oracle.fid === o.id && S.oracle.tfid === f.id))) continue; // 신탁을 받든 전쟁은 스스로 거두지 않는다
+    if (S.trial && !S.trial.res && S.trial.foe != null && ((S.trial.fid === f.id && S.trial.foe === o.id) || (S.trial.fid === o.id && S.trial.foe === f.id))) continue; // 나라 지키기 시험: 몰아붙이는 적은 스스로 물러나지 않는다 (신탁으로 화친은 된다)
     const yrs = S.year - f.war[k]; const ex = yrs * 0.06 + (f.rank === 3 && f.loyalty < 40 ? 0.12 : 0) + (o.rank === 3 && o.loyalty < 40 ? 0.12 : 0) + (f.rank === 3 && f.loyalty < 20 ? 0.15 : 0) + (o.rank === 3 && o.loyalty < 20 ? 0.15 : 0);
     const opOn = S.ops.some(op => !op.done && op.kind !== 'colony' && ((op.fid === f.id && op.tfid === o.id) || (op.fid === o.id && op.tfid === f.id))); // 큰 작전이 진행 중이면 화친을 미룬다
     if (yrs >= 2 && rnd() < (opOn ? 0.35 : 1) * (0.06 + ex + (ft(f, 'peaceful') || ft(o, 'peaceful') ? 0.06 : 0) - (ft(f, 'warlike') && ft(o, 'warlike') ? 0.03 : 0)) * ((livingTalent(f, 'dip') || livingTalent(o, 'dip')) ? 1.5 : 1)) makePeace(f, o);
@@ -421,6 +422,7 @@ function diplomacy() {
     if (a.hostile[b.id] || b.hostile[a.id]) continue;
     const big = a.pop >= b.pop ? a : b, small = big === a ? b : a;
     if (small.rank >= 3) continue;
+    if (S.trial && !S.trial.res && S.trial.fid === small.id) continue; // 신의 시험을 치르는 나라는 남에게 팔리거나 복속하지 않는다
     if (small.rank <= 1 && big.rank >= 2 && big.treasury > small.pop * 5 + 50 && rnd() < 0.12) {
       const price = Math.round(small.pop * 5); big.treasury -= price;
       mergeFaction(small, big, big.base + ' ' + RANKS[big.rank] + '이(가) 재물 ' + price + '냥을 내고 ' + small.base + ' ' + RANKS[small.rank] + '을(를) 사들였다.', 'good'); continue;
