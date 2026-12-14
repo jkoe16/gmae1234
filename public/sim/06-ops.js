@@ -38,20 +38,25 @@ function jointTarget(f, srcs, slots, perAxis, R, avoid) {
     if (!f.war[t.fid] || t.fid === f.id || opTargeted(t.id)) continue;
     if (!(t.castle || t.capital || t.pop >= 45 || t.han || t.port)) continue;
     if (avoid && avoid.some(o => dist(o, t) < 7)) continue; // 다른 축과 같은 성을 노리지 않는다
-    const near = srcs.filter(([s]) => s.comp === t.comp && dist(s, t) <= R).sort((p, q) => (q[1] / (dist(q[0], t) + 8)) - (p[1] / (dist(p[0], t) + 8))).slice(0, Math.min(perAxis, slots));
-    if (near.length < 2) continue;
-    const D = defend(t) * 1.05 + defSupport(t);
-    const single = winP(planPow(f, near[0][1]), D);
-    let tot = 0; for (const [, z] of near) tot += z;
-    const sec = sectorsOf(near.map(x => x[0]), t);
-    const E = planPow(f, tot) * flankM(near.length, sec);
-    const p = winP(E, D);
-    if (p < single + 0.12) continue; // 한 군으로도 넉넉하면 굳이 합동 작전을 짜지 않는다
-    const val = (t.pop * 2 + (t.castle ? 90 : 0) + (t.capital ? 120 : 0) + t.wealth * 0.3 + (t.port ? 40 : 0)) * (t.han ? 2.5 : 1);
-    const sc = p * val / (near.reduce((x, [s]) => x + dist(s, t), 0) / near.length + 10);
-    if (!best || sc > best.sc) best = { t, near, p, E, D, sc, sec };
+    const c = jointEval(f, srcs, slots, perAxis, R, t, false);
+    if (c && (!best || c.sc > best.sc)) best = c;
   }
   return best;
+}
+// 목표 하나의 승산과 점수. loose: 신탁 목표는 한 군으로도 넉넉해도 합동 작전으로 친다
+function jointEval(f, srcs, slots, perAxis, R, t, loose) {
+  const near = srcs.filter(([s]) => s.comp === t.comp && dist(s, t) <= R).sort((p, q) => (q[1] / (dist(q[0], t) + 8)) - (p[1] / (dist(p[0], t) + 8))).slice(0, Math.min(perAxis, slots));
+  if (near.length < 2) return null;
+  const D = defend(t) * 1.05 + defSupport(t);
+  const single = winP(planPow(f, near[0][1]), D);
+  let tot = 0; for (const [, z] of near) tot += z;
+  const sec = sectorsOf(near.map(x => x[0]), t);
+  const E = planPow(f, tot) * flankM(near.length, sec);
+  const p = winP(E, D);
+  if (!loose && p < single + 0.12) return null; // 한 군으로도 넉넉하면 굳이 합동 작전을 짜지 않는다
+  const val = (t.pop * 2 + (t.castle ? 90 : 0) + (t.capital ? 120 : 0) + t.wealth * 0.3 + (t.port ? 40 : 0)) * (t.han ? 2.5 : 1);
+  const sc = p * val / (near.reduce((x, [s]) => x + dist(s, t), 0) / near.length + 10);
+  return { t, near, p, E, D, sc, sec };
 }
 // 큰 왕국은 한 번에 여러 축으로 나눠 여러 성을 동시에 친다 (대공세). 축마다 하나의 작전이 되고 같은 이름(제1축·제2축…)을 쓴다.
 function planJointOp(f, sets, slots) {
@@ -59,15 +64,19 @@ function planJointOp(f, sets, slots) {
   const big = f.rank === 3 && f.n >= 10, maxOps = big ? 3 : (f.rank === 3 ? 2 : 1);
   if (opCount(f, 'joint') >= maxOps) return 0;
   const ag = aggr(f), am = armyMult(f);
-  if (rnd() > 0.3 + 0.4 * ag) return 0;
+  let orT = oracleTake(f); if (orT && opTargeted(orT.id)) orT = null; // 신탁 목표가 있으면 망설이지 않고 그곳부터 본다
+  if (!orT && rnd() > 0.3 + 0.4 * ag) return 0;
   const srcs = []; for (const s of sets) if (s.cd <= 0 && !s.build) { const z = armyFrom(f, s, am, ag); if (z >= 10) srcs.push([s, z]); }
   if (srcs.length < 2) return 0;
   const R = 22 + 8 * f.rank, perAxis = f.rank === 3 ? 6 : 4, need = clamp(0.62 - 0.28 * ag, 0.38, 0.6);
   const ops = [], targets = [], usedSrc = new Set(); let total = 0, base = null;
   while (slots - total >= 2 && opCount(f, 'joint') < maxOps) {
     const avail = srcs.filter(([s]) => !usedSrc.has(s.id)); if (avail.length < 2) break;
-    const best = jointTarget(f, avail, slots - total, perAxis, R, targets);
-    if (!best || best.p < need + (ops.length ? 0.05 : 0)) break; // 승산이 낮으면 작전을 미룬다 (둘째 축부터는 조금 더 깐깐하게)
+    let best = null, orc = false;
+    if (orT && !ops.length) { const c = jointEval(f, avail, slots - total, perAxis, R + 16, orT, true); if (c && c.p >= Math.max(0.3, need - 0.2)) { best = c; orc = true; } } // 신탁: 더 멀리서, 더 낮은 승산에도 나선다
+    if (orT && !ops.length && !best && rnd() > 0.3 + 0.4 * ag) break;
+    if (!best) best = jointTarget(f, avail, slots - total, perAxis, R, targets);
+    if (!best || (!orc && best.p < need + (ops.length ? 0.05 : 0))) break; // 승산이 낮으면 작전을 미룬다 (둘째 축부터는 조금 더 깐깐하게)
     const t = best.t; if (!base) base = opName('joint');
     const op = newOp(f, 'joint', t, { p: best.p, pNow: best.p, E: best.E, D: best.D, sec: best.sec, name: ops.length ? base + ' 제' + (ops.length + 1) + '축' : base, camp: base, phase: 1, taken: [] });
     if (ops.length === 1) ops[0].name = base + ' 제1축';
@@ -184,13 +193,17 @@ function planAmphOp(f, sets) {
   const idle = S.ships.filter(sh => sh.fid === f.id && sh.type === 'land' && sh.state === 'dock' && !sh.op && !sh.army && !sh.colony && sh.hp >= sh.maxhp * 0.7);
   if (!idle.length) return false;
   const war = Object.keys(f.war).length > 0, ag = aggr(f);
-  if (!war && !(ag > 0.45 && (f.island || rnd() < 0.3))) return false;
-  if (rnd() > 0.45 + 0.4 * ag) return false;
+  let orT = oracleTake(f); if (orT && (orT.dock < 0 || opTargeted(orT.id) || sets.some(o => o.comp === orT.comp))) orT = null; // 신탁 목표가 바다 건너면 상륙 작전으로 친다
+  if (!orT) {
+    if (!war && !(ag > 0.45 && (f.island || rnd() < 0.3))) return false;
+    if (rnd() > 0.45 + 0.4 * ag) return false;
+  }
   const loads = []; for (const sh of idle) { const L = loadTroops(f, sh, SHIPS.land.cap); if (L) loads.push([sh, L]); }
   if (!loads.length) return false;
   const escorts = S.ships.filter(sh => sh.fid === f.id && sh.type === 'war' && !sh.op && (sh.state === 'dock' || sh.state === 'patrol') && sh.hp > sh.maxhp * 0.6);
   let best = null;
   for (const t of S.sets.values()) {
+    if (orT && t !== orT) continue;
     if (t.fid === f.id || t.fid === S.bid || t.dock < 0 || opTargeted(t.id)) continue;
     const tf = S.facs.get(t.fid); if (!tf || f.truce[t.fid] > S.year) continue;
     const atWar = !!f.war[t.fid], across = !sets.some(o => o.comp === t.comp);
@@ -209,7 +222,7 @@ function planAmphOp(f, sets) {
     if (!best || sc > best.sc) best = { t, L2, p, E, D, sc, nEsc, foeWar, lossF };
   }
   if (!best) return false;
-  const thr = clamp(0.6 - 0.25 * ag, 0.38, 0.6);
+  const thr = clamp(0.6 - 0.25 * ag, 0.38, 0.6) - (orT ? 0.15 : 0);
   if (best.p < thr) { if (best.p > thr - 0.25) f.wantLand = S.year + 3; return false; } // 배가 모자라 승산이 낮으면 상륙선을 더 짓는다
   const t = best.t, tf = S.facs.get(t.fid);
   if (!f.war[t.fid]) declareWar(f, tf, '바다를 건너 허를 찌르기로 했다.');
@@ -262,14 +275,16 @@ function regionOf(x, y) { const lat = GEO.LAT0 - y / H * (GEO.LAT0 - GEO.LAT1), 
 function planColony(f, sets) {
   if (opCount(f, 'colony') >= 1 || S.sets.size >= facCap(f) + 5) return false;
   const war = Object.keys(f.war).length, expand = f.rank === 3 && f.pol && f.pol.stance === 2;
-  if (rnd() > (war ? 0.12 : 0.35) + (ft(f, 'sea') ? 0.15 : 0) + (f.island ? 0.1 : 0) + (expand ? 0.12 : 0)) return false;
+  const orC = oracleSeaSpot(f, sets); // 신탁이 정한 바다 건너 빈 땅이 있으면 망설이지 않고 그곳으로
+  if (!orC && rnd() > (war ? 0.12 : 0.35) + (ft(f, 'sea') ? 0.15 : 0) + (f.island ? 0.1 : 0) + (expand ? 0.12 : 0)) return false;
   const ports = sets.filter(o => o.port && o.dock >= 0 && !o.castle); if (!ports.length) return false;
-  const spots = colonySpots(); if (!spots.length) return false;
+  const spots = orC ? [] : colonySpots(); if (!orC && !spots.length) return false;
   // 고을을 16칸 격자에 나눠 담아, 후보지마다 둘레 격자만 살핀다 (예전엔 후보지 260곳 × 모든 고을을 다 쟀다). 고르는 결과는 같다.
   const G = 16, GW = Math.ceil(W / G), grid = new Map();
   for (const s of S.sets.values()) { const k = Math.floor(s.y / G) * GW + Math.floor(s.x / G); let a = grid.get(k); if (!a) grid.set(k, a = []); a.push(s); }
   let best = null;
-  for (let q = 0; q < 260; q++) {
+  if (orC) { const i = Math.floor(orC.y) * W + Math.floor(orC.x); best = { i, x: orC.x, y: orC.y, sc: 1, reg: regionOf(orC.x, orC.y) }; }
+  for (let q = 0; q < (orC ? 0 : 260); q++) {
     const i = spots[Math.floor(rnd() * spots.length)]; const x = i % W + 0.5, y = ((i / W) | 0) + 0.5, ci = T.comp[i];
     let pd = 1e9; for (const p of ports) pd = Math.min(pd, Math.hypot(p.x - x, p.y - y));
     if (pd > 120 || pd < 10) continue;

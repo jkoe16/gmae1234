@@ -68,6 +68,7 @@ const SEASON_PHASES = [
     S.tradeLast = S.tradeYear; S.tradeYear = 0; S.goodVolLast = S.goodVol; S.goodVol = {};
     for (const f of S.facs.values()) { if (f.exp) for (const k in f.exp) f.exp[k] *= 0.5; if (f.partners) for (const k in f.partners) { f.partners[k] *= 0.5; if (!S.facs.has(+k) || f.partners[k] < 1) delete f.partners[k]; } }
   }
+  if (S.oracle) oracleSeason();
   if (S.season === 0 && S.year % 2 === 0) takeSnap();
   if (S.season === 0) { let tp = 0, gdp = 0; for (const s of S.sets.values()) { tp += s.pop; gdp += s.gdp; } S.hist.push({ y: S.year, pop: tp + S.humans.length, f: S.facs.size, gdp }); if (S.hist.length > 160) S.hist.shift(); }
   S.ver++;
@@ -166,5 +167,5 @@ function cropSave(o, N0) {
   o.map = W + 'x' + H;
 }
 function getSeed() { return WSEED; }
-const Sim = { getSeed, OP_KIND, opOf, FTRAITS, GTRAITS, FT_MAX, FT_BASE, GT_MAX, GT_BASE, toggleTrait, toggleGTrait, ADM_RANKS, ADM_XP, VET_NAMES, VET_XP, CULTURES, TALENT_TYPES, GEO_LAKES, frameBudget, STYLES, SHIPS, GEN_RANKS, GEN_XP, SC, HAN_R, BEASTS, summonBeast, GOODS, equip, WALL_HP, godWall, godDismantle, TRAITS, POLS, POL_NAME, POL_FX, setPolicy, W, H, K: 8, SEASON_LEN, RANKS, SEASONS, GOV, init, update, summon, smite, addZone, setMode, setGov, totals, facName, setName, defend, get S() { return S; }, get T() { return T; }, ll, seasonStep, flushSeason, exportState, importState, takeSnap, SNAP_F, get seasonBusy() { return !!(S && S.sphase > 0); } };
+const Sim = { getSeed, OP_KIND, opOf, FTRAITS, GTRAITS, FT_MAX, FT_BASE, GT_MAX, GT_BASE, toggleTrait, toggleGTrait, ADM_RANKS, ADM_XP, VET_NAMES, VET_XP, CULTURES, TALENT_TYPES, GEO_LAKES, frameBudget, STYLES, SHIPS, GEN_RANKS, GEN_XP, SC, HAN_R, BEASTS, summonBeast, setOracle, clearOracle, oracleLeft, ORACLE_YEARS, ORACLE_KIND, GOODS, equip, WALL_HP, godWall, godDismantle, TRAITS, POLS, POL_NAME, POL_FX, setPolicy, W, H, K: 8, SEASON_LEN, RANKS, SEASONS, GOV, init, update, summon, smite, addZone, setMode, setGov, totals, facName, setName, defend, get S() { return S; }, get T() { return T; }, ll, seasonStep, flushSeason, exportState, importState, takeSnap, SNAP_F, get seasonBusy() { return !!(S && S.sphase > 0); } };
 if (typeof module !== 'undefined') module.exports = Sim;

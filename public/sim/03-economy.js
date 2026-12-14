@@ -172,6 +172,7 @@ function mergeStep() {
     h.pop += a.pop * 0.9; h.food += a.food; h.wealth += a.wealth; h.live += a.live || 0; h.garrison = (h.garrison || 0) + (a.garrison || 0);
     const F = S.facs.get(a.fid);
     if (h.pop >= 120 || (F && F.rank >= 2)) log((F ? F.base + '의 ' : '') + setName(a) + ' 백성이 이웃 ' + setName(h) + '(으)로 옮겨 가 한 고을이 되었다.', '');
+    if (S.oracle && S.oracle.tid === a.id) { S.oracle.tid = h.id; S.oracle.tname = setName(h); S.oracle.x = h.x; S.oracle.y = h.y; } // 신탁의 고을이 이웃과 합쳐지면 합친 고을을 노린다
     destroySettlement(a, null); gone.add(a.id); gone.add(h.id); n++;
   }
   if (n) { rebuildByFac(); S.dirty = true; }
