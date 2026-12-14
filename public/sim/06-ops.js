@@ -15,7 +15,7 @@ function sectorsOf(pts, t) { const s = new Set(); for (const p of pts) { const a
 function flankM(nArmies, nSec) { return clamp(1 + 0.12 * Math.max(0, nSec - 1) + 0.04 * Math.max(0, nArmies - 1), 1, 1.45); }
 function planPow(f, size) { return size * 1.2 * (ft(f, 'martial') ? 1.12 : 1) * ((f.treasury > 0 || f.rank < 3) ? 1 : 0.8) * (0.92 + 0.16 * clamp(((f.gdpPc || 0) - 6) / 6, 0, 1)); }
 function opMain(op) { return S.armies.filter(a => a.op === op.id && a.opRole === 'main' && a.state !== 'dead' && a.state !== 'return'); }
-function opLog(op, msg, kind) { op.notes.push({ y: S.year, s: S.season, msg }); if (op.notes.length > 8) op.notes.shift(); log(msg, kind || 'war'); }
+function opLog(op, msg, kind) { msg = josa(msg); op.notes.push({ y: S.year, s: S.season, msg }); if (op.notes.length > 8) op.notes.shift(); log(msg, kind || 'war'); }
 function newOp(f, kind, t, o) { const op = Object.assign({ id: ++S.opidc, fid: f.id, kind, tid: t ? t.id : -1, tname: t ? setName(t) : '', tfid: t ? t.fid : -1, tx: t ? t.x : 0, ty: t ? t.y : 0, name: opName(kind), stage: 'muster', t0: S.clock, y0: S.year, p: 0, pNow: 0, n: 0, size: 0, size0: 0, lead: -1, leadName: '', notes: [], sec: 1 }, o || {}); S.ops.push(op); return op; }
 function opCount(f, kind) { let n = 0; for (const o of S.ops) if (!o.done && o.fid === f.id && (!kind || o.kind === kind)) n++; return n; }
 function opTargeted(tid) { return S.ops.some(o => !o.done && o.tid === tid); }
@@ -316,17 +316,21 @@ function endOp(op, res, why) {
   for (const sh of S.ships) if (sh.op === op.id) { sh.op = null; sh.wp = null; if (sh.state === 'opwait' || sh.state === 'escort') sh.state = 'back'; if (res !== 'success' && sh.army && sh.state === 'sail') sh.state = 'back'; }
   const F = S.facs.get(op.fid);
   // 진격 도중 멈춘 작전: 앞서 떨어뜨린 성이 있으면 성공으로 친다 (군대는 위에서 이미 물렸다)
-  const taken = op.taken || []; if (res === 'fail' && taken.length) { res = 'success'; op.res = res; op.why = (op.why ? op.why + ' · ' : '') + op.tname + ' 앞에서 멈춤'; }
+  // 전적에는 성공으로 세지만, 마지막 목표는 떨어뜨리지 못했으므로 '부분 성공'으로 따로 표시한다 (op.partial).
+  // 예전엔 '성공' 옆에 '공격군이 무너지거나 물러남' 같은 실패 까닭이 붙어 헷갈렸고, 함락이 한 곳이면 멈춘 성이 떨어졌다고 잘못 적었다
+  const taken = op.taken || []; let stall = '';
+  if (res === 'fail' && taken.length) { res = 'success'; op.res = res; op.partial = true; stall = op.why; op.why = op.tname + ' 앞에서 멈춤' + (stall ? ' (' + stall + ')' : ''); }
   if (F) {
     F.opRec = F.opRec || { w: 0, l: 0 }; if (res === 'success') F.opRec.w++; else if (res === 'fail') F.opRec.l++;
-    const head = op.name + (res === 'success' ? ' 성공' : res === 'fail' ? ' 실패' : ' 중지');
+    const head = op.name + (op.partial ? ' 부분 성공' : res === 'success' ? ' 성공' : res === 'fail' ? ' 실패' : ' 중지');
     let msg;
     if (op.kind === 'colony') msg = res === 'success' ? F.base + '의 ' + op.name + '이(가) 뜻을 이루었다. ' + op.tname + '이(가) 새 영토가 되었다.' : F.base + '의 ' + op.name + '이(가) 뜻을 이루지 못했다. (' + op.why + ')';
+    else if (op.partial) msg = F.base + '의 ' + op.name + '이(가) 뜻을 일부만 이루었다. ' + taken.join(' → ') + '을(를) 떨어뜨렸으나 ' + op.tname + ' 앞에서 멈추었다. (출병 ' + Math.round(op.size0) + '명 · ' + taken.length + '곳 함락' + (stall ? ' · 멈춘 까닭: ' + stall : '') + ')';
     else if (res === 'success' && taken.length > 1) msg = F.base + '의 ' + op.name + '이(가) 성공했다. ' + taken.join(' → ') + '을(를) 차례로 떨어뜨렸다. (출병 ' + Math.round(op.size0) + '명 · ' + taken.length + '곳 함락' + (op.why ? ' · ' + op.why : '') + ')';
     else msg = res === 'success' ? F.base + '의 ' + op.name + '이(가) 성공했다. ' + op.tname + '이(가) 떨어졌다. (출병 ' + Math.round(op.size0) + '명 · 계획 때 승산 ' + Math.round(op.p * 100) + '%)' : F.base + '의 ' + op.name + '이(가) ' + (res === 'fail' ? '실패했다' : '중지되었다') + '. ' + op.tname + ' 공략을 거두었다. (' + op.why + ' · 계획 때 승산 ' + Math.round(op.p * 100) + '%)';
-    op.notes.push({ y: S.year, s: S.season, msg }); log(msg, res === 'success' ? 'epic' : 'bad');
+    msg = josa(msg); op.notes.push({ y: S.year, s: S.season, msg }); log(msg, res === 'success' ? 'epic' : 'bad');
     if (res !== 'void' && (op.kind !== 'joint' || op.size0 >= 40 || F.rank === 3)) news(op.kind === 'colony' ? 'colony' : 'op', head, msg, op.tx, op.ty);
-    if (res === 'success') deed(F, op.name + ' 성공');
+    if (res === 'success') deed(F, op.name + (op.partial ? ' 부분 성공' : ' 성공'));
   }
   S.opHist.unshift(op); if (S.opHist.length > 30) S.opHist.pop();
 }
