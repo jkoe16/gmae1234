@@ -215,15 +215,15 @@ function aiPolicy(f) {
 function declareWar(f, tf, why) {
   if (!f || !tf || f.bandit || tf.bandit) return;
   if (f.war[tf.id]) return; f.war[tf.id] = S.year; tf.war[f.id] = S.year; f.hostile[tf.id] = 30; tf.hostile[f.id] = 30;
-  if (f.rank >= 2 && tf.rank >= 2 && (f.rank === 3 || tf.rank === 3)) { const [x, y] = capXY(f); news('war', f.base + ' ' + RANKS[f.rank] + ', ' + tf.base + ' ' + RANKS[tf.rank] + '에 선전포고', why + ' ' + f.base + '(인구 ' + Math.round(f.pop) + ')과(와) ' + tf.base + '(인구 ' + Math.round(tf.pop) + ')의 전쟁이 시작되었다.', x, y); }
+  if (f.rank >= 2 && tf.rank >= 2 && (f.rank === 3 || tf.rank === 3)) { const [x, y] = capXY(f); news('war', f.base + ' ' + RANKS[f.rank] + ', ' + tf.base + ' ' + RANKS[tf.rank] + '에 선전포고', why + ' ' + f.base + '와(과) ' + tf.base + '의 전쟁이 시작되었다. (인구 ' + Math.round(f.pop) + ' 대 ' + Math.round(tf.pop) + ')', x, y); }
 }
 function makePeace(f, o) {
   delete f.war[o.id]; delete o.war[f.id]; delete f.hostile[o.id]; delete o.hostile[f.id];
   const yrs = Math.round((6 + Math.floor(rnd() * 8)) * ((livingTalent(f, 'dip') || livingTalent(o, 'dip')) ? 1.5 : 1)); f.truce[o.id] = S.year + yrs; o.truce[f.id] = S.year + yrs;
   for (const a of S.armies) { const t = S.sets.get(a.tid); if (a.kind === 'cut' || (t && ((a.fid === f.id && t.fid === o.id) || (a.fid === o.id && t.fid === f.id)))) if (a.fid === f.id || a.fid === o.id) if (a.state === 'march' || a.state === 'siege' || a.state === 'hold' || a.state === 'blockade' || a.state === 'breach' || a.state === 'melee') { a.state = 'return'; a.hidden = false; } }
-  if (f.rank >= 2 && o.rank >= 2 && (f.rank === 3 || o.rank === 3)) { const [x, y] = capXY(f); news('peace', f.base + '과(와) ' + o.base + ', 평화협정 체결', '두 나라는 ' + yrs + '년간 서로 병사를 거두기로 했다.', x, y); }
-  else log(f.base + '과(와) ' + o.base + '이(가) 화친했다.', 'good');
-  deed(f, o.base + '과(와) 화친'); deed(o, f.base + '과(와) 화친');
+  if (f.rank >= 2 && o.rank >= 2 && (f.rank === 3 || o.rank === 3)) { const [x, y] = capXY(f); news('peace', f.base + '와(과) ' + o.base + ', 평화협정 체결', '두 나라는 ' + yrs + '년간 서로 병사를 거두기로 했다.', x, y); }
+  else log(f.base + '와(과) ' + o.base + '이(가) 화친했다.', 'good');
+  deed(f, o.base + '와(과) 화친'); deed(o, f.base + '와(과) 화친');
 }
 function warYear(f) {
   for (const k of Object.keys(f.war)) {

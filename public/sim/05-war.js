@@ -469,7 +469,7 @@ function startMelee(a, b) {
   a.prev = a.state; b.prev = b.state; a.state = 'melee'; b.state = 'melee'; a.foe = b.id; b.foe = a.id; a.sT = 0; b.sT = 0; a.mr = 0; b.mr = 0;
   const A = S.facs.get(a.fid), B = S.facs.get(b.fid);
   if ((a.first || b.first) && A && B) { const amb = a.first ? a : b, vic = a.first ? b : a; const AF = S.facs.get(amb.fid), VF = S.facs.get(vic.fid); const msg = AF.base + '의 ' + amb.cmd.title + ' ' + amb.cmd.name + '이(가) 숨겨 둔 군사로 ' + VF.base + '의 ' + vic.cmd.title + ' ' + vic.cmd.name + '을(를) 덮쳤다. 매복이다!'; log(msg, 'war'); if (a.size + b.size >= 25) news('war', '매복 기습', msg, amb.x, amb.y); }
-  else if (a.size + b.size >= 30 && A && B) { const near = nearestSet((a.x + b.x) / 2, (a.y + b.y) / 2, 30); log((near ? setName(near) + ' 근처 들판에서 ' : '들판에서 ') + A.base + '의 ' + a.cmd.title + ' ' + a.cmd.name + '과(와) ' + B.base + '의 ' + b.cmd.title + ' ' + b.cmd.name + '의 군대가 맞붙었다.', 'war'); }
+  else if (a.size + b.size >= 30 && A && B) { const near = nearestSet((a.x + b.x) / 2, (a.y + b.y) / 2, 30); log((near ? setName(near) + ' 근처 들판에서 ' : '들판에서 ') + A.base + '의 ' + a.cmd.title + ' ' + a.cmd.name + '와(과) ' + B.base + '의 ' + b.cmd.title + ' ' + b.cmd.name + '의 군대가 맞붙었다.', 'war'); }
 }
 function meleeStep(a, dt) {
   const b = S.armies.find(x => x.id === a.foe);
