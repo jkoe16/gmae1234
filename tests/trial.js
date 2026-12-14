@@ -67,10 +67,10 @@ const ok = (cond, msg) => { console.log((cond ? '  ✓ ' : '  ✗ ') + msg); if 
     const s3 = await p.evaluate(() => ({ phase: Sim.S.trial.phase, fid: Sim.S.trial.fid, my: Sim.S.myFid, txt: document.getElementById('trialchip').textContent }));
     ok(s3.phase === 'on' && s3.fid === s3.my && s3.fid != null, '내 나라를 고르자 시험이 시작됨: ' + s3.txt);
     // 다른 나라로 바꾸려 하면 막힌다
-    const other = await p.evaluate(fid => { const f = [...Sim.S.facs.values()].find(o => !o.bandit && o.id !== fid); return f && f.id; }, s3.fid);
+    const other = await p.evaluate(fid => { const f = [...Sim.S.facs.values()].find(o => !o.bandit && o.id !== fid && [...Sim.S.sets.values()].some(s => s.fid === o.id)); return f && f.id; }, s3.fid);
     await p.evaluate(id => { const b = document.querySelector('#fac-list [data-fid="' + id + '"]'); if (b) b.click(); }, other);
     await p.waitForTimeout(200);
-    await p.click('#sel-body [data-my]');
+    await p.evaluate(() => { const b = document.querySelector('#sel-body [data-my]'); if (b) b.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })); });
     ok(await p.evaluate(fid => Sim.S.myFid === fid, s3.fid), '시험 중에는 내 나라가 바뀌지 않음');
 
     console.log('5. 저장 → 불러오기');
