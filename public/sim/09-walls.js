@@ -3,7 +3,11 @@
 // sim/ 폴더의 파일들은 번호 순서대로 불러오며, 같은 전역 범위를 함께 쓴다 (index.html 참고).
 // ---------- great walls ----------
 const WALL_HP = 220, SEG_LEN = 8, WALL_CELL_COST = 45, WALL_UPKEEP = 0.4;
-function nearSet(i) { const x = i % W + 0.5, y = ((i / W) | 0) + 0.5; for (const s of S.sets.values()) if (Math.abs(s.x - x) < 1.6 && Math.abs(s.y - y) < 1.6) return true; return false; }
+// g(고을 격자)를 주면 가까운 칸의 고을만 본다. 성벽 한 줄(칸 수백 개)마다 모든 고을(800곳 넘게)을 훑던 것이 배속 때 끊김의 한 원인이었다
+const NEAR_TMP = [];
+function nearSet(i, g) { const x = i % W + 0.5, y = ((i / W) | 0) + 0.5;
+  if (g) { for (const j of gridNear(g, x, y, 1.6, NEAR_TMP)) { const s = g.arr[j]; if (Math.abs(s.x - x) < 1.6 && Math.abs(s.y - y) < 1.6) return true; } return false; }
+  for (const s of S.sets.values()) if (Math.abs(s.x - x) < 1.6 && Math.abs(s.y - y) < 1.6) return true; return false; }
 function lineCells(x0, y0, x1, y1) {
   const out = []; const L = Math.hypot(x1 - x0, y1 - y0); const n = Math.max(1, Math.ceil(L / 0.3)); let pc = -1, px = 0, py = 0;
   for (let k = 0; k <= n; k++) {
@@ -62,8 +66,9 @@ function planWall(f, sets) {
   if (mineG.length >= 1 + Math.floor(f.n / 8) || mineG.some(g => !g.done)) return;
   if (f.pop < 300 || f.loyalty < 45 && f.rank === 3) return;
   const enemies = new Set([...Object.keys(f.war), ...Object.keys(f.hostile)].map(Number));
-  let pair = null, bd = 60;
-  for (const a of sets) { if (a.outpost) continue; for (const b of S.sets.values()) { if (b.fid === f.id || b.comp !== a.comp) continue; if (enemies.size && !enemies.has(b.fid)) continue; const d = dist(a, b); if (d < bd) { bd = d; pair = [a, b]; } } }
+  // 가장 가까운 적 고을 짝 찾기: 모든 고을 쌍 대신 격자로 60칸 안의 고을만 본다 (고르는 짝과 순서는 예전과 같다)
+  let pair = null, bd = 60; const gw = setGrid(60), allW = gw.arr, nearW = [];
+  for (const a of sets) { if (a.outpost) continue; for (const j of gridNear(gw, a.x, a.y, 60, nearW)) { const b = allW[j]; if (b.fid === f.id || b.comp !== a.comp) continue; if (enemies.size && !enemies.has(b.fid)) continue; const d = dist(a, b); if (d < bd) { bd = d; pair = [a, b]; } } }
   if (!pair) return;
   const [A, B] = pair; const dx = (B.x - A.x) / bd, dy = (B.y - A.y) / bd;
   for (let t = 0; t < bd; t += 0.5) { const i = Math.floor(A.y + dy * t) * W + Math.floor(A.x + dx * t); if (S.wallG[i] >= 0) { const sg = S.segs.get(S.wallSeg[i]); if (sg && sg.fid === f.id) return; } }
@@ -84,7 +89,7 @@ function planWall(f, sets) {
     }
     return [ex, ey];
   });
-  const cells = lineCells(ends[1][0], ends[1][1], ends[0][0], ends[0][1]).filter(i => T.walk[i] && S.wallG[i] < 0 && !nearSet(i));
+  const g8 = setGrid(8); const cells = lineCells(ends[1][0], ends[1][1], ends[0][0], ends[0][1]).filter(i => T.walk[i] && S.wallG[i] < 0 && !nearSet(i, g8));
   if (cells.length < 5) { if (f.rank === 3) f.treasury -= 10; return; }
   const g = createWall(f, cells, {}); if (!g) return;
   f.treasury -= f.rank === 3 ? 250 : 120;

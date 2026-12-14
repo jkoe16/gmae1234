@@ -87,6 +87,10 @@ function update(dt) {
   for (const e of S.fx) e.age += dt; S.fx = S.fx.filter(e => e.age < e.life);
   // 지난 철의 남은 조각을 한 걸음에 하나씩 처리하고, 새 철이 오면 남은 것을 마저 끝낸 뒤 첫 조각을 처리한다
   seasonPhase();
+  // 걸음이 큰 배속(32배속: 한 철에 12걸음)에서는 철 조각(14개)이 철이 끝나기 전에 다 돌지 못해, 남은 조각 몇 개와 새 철의 첫 조각이
+  // 한 걸음에 몰려 화면이 끊겼다. 남은 조각이 남은 걸음보다 많으면 이번 걸음에 한 조각을 더 돌려 고르게 나눈다.
+  // 걸음 크기만으로 정해지므로 같은 배속·같은 씨앗이면 결과는 늘 같다. 16배속 이하는 걸음이 넉넉해 이 줄이 돌지 않는다(예전과 같은 세계).
+  if (S.sphase > 0 && S.timer < SEASON_LEN && SEASON_PHASES.length - S.sphase > Math.floor((SEASON_LEN - S.timer) / dt + 1e-9)) seasonPhase();
   while (S.timer >= SEASON_LEN) { S.timer -= SEASON_LEN; flushSeason(); SEASON_PHASES[0](); S.sphase = 1; }
 }
 function totals() { let p = 0, c = 0, ou = 0; for (const s of S.sets.values()) { p += s.pop; if (s.outpost) ou++; else if (s.castle) c++; } const ranks = [0, 0, 0, 0]; for (const f of S.facs.values()) if (!f.bandit) ranks[f.rank]++; let gdp = 0; for (const s of S.sets.values()) gdp += s.gdp; return { ships: S.ships.length, beasts: S.beasts.length, gdp, caravans: S.caravans.length, walls: S.walls.size, pop: p, wander: S.humans.length, sets: S.sets.size, castles: c, outposts: ou, facs: S.facs.size - 1, ranks, armies: S.armies.length }; }

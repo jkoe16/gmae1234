@@ -1025,6 +1025,7 @@ let seasonMs = 8, stepMs = 1; // 걸음 한 번에 드는 시간 (평소·철 �
 const SIM_BUDGET_MS = 14; // 한 프레임에 시뮬레이션이 쓰는 시간 상한 (ms). 나머지는 그리기 몫
 // 느린 기기에서 화면이 초당 25프레임 아래로 떨어지면 시뮬레이션 몫을 줄여 화면을 먼저 지킨다 (그만큼 배속이 덜 빨라진다)
 const SIM_BUDGET_LOW_MS = 6; let frameAvgMs = 16;
+const SIM_BUDGET_MIN_MS = 3; // 그리기가 한 프레임을 거의 다 써도 시뮬레이션은 이만큼은 돌린다 (세계가 멈추지 않게)
 let rafHz = 60, lastDraw = 0, fpsN = 0, fpsT = 0, hzS = [];
 function tick(now) {
   if (now === undefined) now = performance.now();
@@ -1060,11 +1061,21 @@ function loop(now) {
   const lt0 = performance.now(); let nSteps = 0, hadSeason = false;
   const dtReal = Math.min(0.1, Math.max(0, (now - last) / 1000)); last = now;
   frameAvgMs = frameAvgMs * 0.95 + Math.min(200, dtReal * 1000) * 0.05;
+  // 그리기를 먼저 하고, 이번 프레임에 남은 시간만큼만 시뮬레이션을 돌린다 (v3.1.2).
+  // 예전엔 시뮬레이션이 먼저 14ms를 다 쓰고 그 뒤에 그렸다. 16·32배속에서는 시뮬레이션이 거의 매 프레임 14ms를 채우므로,
+  // 그리기(5~10ms)를 더하면 한 프레임이 16.7ms(60Hz)를 넘겨 화면이 들쭉날쭉 끊겼다. 화면은 한 프레임 전 상태를 그리지만 눈으로는 차이가 없다.
+  frame(now); const f1 = performance.now(); PERF.cur.frame = f1 - lt0;
+  drainSfx();
+  uiAcc += dtReal; if (uiAcc > 0.4) { uiAcc = 0; updatePanel(); updateMy(); if (++achAcc >= 5) { achAcc = 0; checkAch(); } PERF.cur.panel = performance.now() - f1; }
   // 고정 걸음: 같은 속도라면 화면 프레임과 상관없이 늘 같은 크기로 시간을 나눠 돌린다 (씨앗 재현용)
   // 한 프레임에 시뮬레이션이 쓸 수 있는 시간을 정해 둔다. 세계가 커져 계산이 밀리면, 화면을 멈춰 가며 따라잡지 않고
   // 밀린 시간을 버린다 (그만큼 실제 배속이 조금 느려지는 대신 화면이 끊기지 않는다). 걸음 크기는 그대로라 같은 씨앗의 결과는 같다.
+  const s0 = performance.now();
   if (st.speed > 0) { Sim.frameBudget(st.speed >= 16 ? 1 : 3); const stp = SIM_STEP[st.speed] || 0.1; simAcc += Math.min(dtReal * st.speed * 2, 2.5);
-    const t0 = performance.now(), budget = frameAvgMs > 40 ? SIM_BUDGET_LOW_MS : SIM_BUDGET_MS; let n = 0;
+    // 이번 프레임의 남은 몫: 화면 한 장 시간(60Hz면 16.7ms)에서 벌써 쓴 그리기 시간과 여유 2.5ms를 뺀다. 적어도 3ms, 많아야 14ms
+    const cap = cfg.fps, hz = Math.min(rafHz || 60, cap || 240), slot = 1000 / Math.max(20, hz);
+    const budget = frameAvgMs > 40 ? SIM_BUDGET_LOW_MS : clamp(slot - (s0 - lt0) - 2.5, SIM_BUDGET_MIN_MS, SIM_BUDGET_MS);
+    const t0 = s0; let n = 0;
     while (simAcc >= stp - 1e-9 && n < 40) {
       // 철이 바뀌는 걸음은 평소 걸음보다 훨씬 무겁다: 남은 예산으로 모자라면 다음 프레임으로 미룬다
       const SS = Sim.S, season = SS.timer + stp >= Sim.SEASON_LEN, el = performance.now() - t0;
@@ -1073,10 +1084,7 @@ function loop(now) {
       if (season) seasonMs = seasonMs * 0.8 + du * 0.2; else stepMs = stepMs * 0.9 + du * 0.1; nSteps++; if (season) hadSeason = true;
       simAcc -= stp; n++; if (performance.now() - t0 > budget) break; }
     if (simAcc > stp * 2) simAcc = stp * 2; }
-  const f0 = performance.now(); PERF.cur.sim = f0 - lt0; PERF.cur.n = nSteps; PERF.cur.season = hadSeason;
-  frame(now); const f1 = performance.now(); PERF.cur.frame = f1 - f0;
-  drainSfx();
-  uiAcc += dtReal; if (uiAcc > 0.4) { uiAcc = 0; updatePanel(); updateMy(); if (++achAcc >= 5) { achAcc = 0; checkAch(); } PERF.cur.panel = performance.now() - f1; }
+  PERF.cur.sim = performance.now() - s0; PERF.cur.n = nSteps; PERF.cur.season = hadSeason;
   PERF.push(now);
 }
 
