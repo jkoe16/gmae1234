@@ -200,32 +200,34 @@ function aiWar() {
     if (out >= maxA) continue;
     // 작전계획: 혼자서는 못 떨어뜨릴 큰 성을 여러 군이 모여 사방에서 친다
     { const nOp = planJointOp(f, sets, maxA - out); if (nOp) { out += nOp; f.armies = out; if (out >= maxA) continue; } }
-    const ag = aggr(f); const am = armyMult(f);
+    const ag = aggr(f); const am = armyMult(f); const orT0 = oracleTake(f);
     const cands = sets.filter(s => s.cd <= 0 && !s.build && (s.outpost ? (s.post === 'atk' && s.garrison >= 22) : (s.castle ? (s.garrison >= 34 && f.rank >= 3) : s.pop >= (f.rank === 3 ? 50 : 22)))); shuffle(cands);
     let launched = 0;
     for (const s of cands) {
       if (out + launched >= maxA) break;
       const reserve = s.food / Math.max(1, s.pop);
       const hostile = Object.keys(f.hostile).length ? 0.1 : 0;
-      const p = 0.03 + 0.3 * ag + (reserve < 2.5 ? 0.2 : 0) + hostile + (s.outpost ? 0.25 : 0);
+      const p = 0.03 + 0.3 * ag + (reserve < 2.5 ? 0.2 : 0) + hostile + (s.outpost ? 0.25 : 0) + (orT0 && orT0.comp === s.comp && dist(s, orT0) <= 18 + 8 * f.rank ? 0.3 : 0); // 신탁: 닿는 고을은 군사를 더 자주 일으킨다
       if (rnd() > p) continue;
-      const kind = (f.rank >= 2 && rnd() < 0.5) ? 'conquer' : 'raid';
+      let kind = (f.rank >= 2 && rnd() < 0.5) ? 'conquer' : 'raid';
       const size = s.castle ? Math.floor(s.garrison * 0.6 * Math.min(1.4, am)) : Math.min(s.pop * 0.4, s.pop * (0.12 + 0.15 * ag) * am * (f.rank === 3 ? 1.5 : 1) * (kind === 'conquer' ? 1.3 : 1));
       if (size < 6) continue;
-      const R = 18 + 8 * f.rank; let best = null, bs = 0, blk = null, bb = 0;
+      const R = 18 + 8 * f.rank; let best = null, bs = 0, blk = null, bb = 0; const orId = orT0 ? orT0.id : -1;
+      const orFocus = orT0 && orT0.comp === s.comp && dist(s, orT0) <= R; // 신탁 고을에 닿으면 다른 고을은 보지 않는다
       for (const ti of gridNear(g, s.x, s.y, R, near)) {
         const t = g.arr[ti]; if (!S.sets.has(t.id)) continue;
+        if (orFocus && t !== orT0) continue;
         if (t.fid === f.id || t.comp !== s.comp) continue;
         if (f.truce[t.fid] > S.year) continue;
         const d = dist(s, t); if (d > R) continue;
         const D = defend(t);
-        if (D > size * 1.3) {
-          if (f.rank >= 2 && size >= 15 && !t.outpost && (t.castle || t.capital || t.pop >= 45) && (f.war[t.fid] || f.hostile[t.fid] || ag > 0.6) && D <= size * 4.5 && !S.armies.some(x => x.tid === t.id && x.kind === 'blockade')) {
+        if (D > size * (t.id === orId ? 1.7 : 1.3)) {
+          if (f.rank >= 2 && size >= 15 && !t.outpost && (t.castle || t.capital || t.pop >= 45 || t.id === orId) && (f.war[t.fid] || f.hostile[t.fid] || ag > 0.6) && D <= size * 4.5 && !S.armies.some(x => x.tid === t.id && x.kind === 'blockade')) {
             const sb = (t.pop * 2 + (t.castle ? 80 : 0) + (t.capital ? 60 : 0) + t.wealth * 0.3) / (d + 8) * (t.han ? 2.5 : 1); if (sb > bb) { bb = sb; blk = t; }
           }
           continue;
         }
-        const tf0 = S.facs.get(t.fid); const sc = (t.food + t.pop * 2 + 20) / (d + 8) * (1 + (f.hostile[t.fid] ? 0.4 : 0)) * (t.han ? 2.5 : 1) * Math.max(0.6, 1 - 0.15 * ((tf0 && tf0.prestige) || 0));
+        const tf0 = S.facs.get(t.fid); const sc = (t.food + t.pop * 2 + 20) / (d + 8) * (1 + (f.hostile[t.fid] ? 0.4 : 0)) * (t.han ? 2.5 : 1) * Math.max(0.6, 1 - 0.15 * ((tf0 && tf0.prestige) || 0)) * (t.id === orId ? 4 : 1);
         if (sc > bs) { bs = sc; best = t; }
       }
       if (!best && blk && rnd() < 0.7) {
@@ -236,6 +238,7 @@ function aiWar() {
       }
       if (!best) continue;
       { const tfB = S.facs.get(best.fid); if (tfB) declareWar(f, tfB, reserve < 2.5 ? '곳간이 비어 이웃의 곡창을 노렸다.' : (f.hostile[tfB.id] ? '변방의 약탈에 대한 응징을 내세웠다.' : '국경 분쟁이 끝내 무력 충돌로 번졌다.')); }
+      if (best === orT0) kind = 'conquer'; // 신탁을 받든 출정은 노략이 아니라 차지하러 간다
       launch(s, f, kind, size, best); launched++;
     }
     if (out + launched < maxA && Object.keys(f.war).length && rnd() < 0.2) {
@@ -295,9 +298,11 @@ function battleCore(a, t) {
   t.fear = 8;
   if (A > D) {
     a.cmd.wins = (a.cmd.wins || 0) + 1; addXp(a, 20 + D * 0.15); t.burnUntil = S.clock + 14;
-    const kill = Math.min(t.pop * 0.45, A * 0.4); t.pop -= kill; S.fx.push({ t: 'dmg', x: t.x, y: t.y - 1.4, age: 0, life: 1.6, v: Math.round(kill), big: true }); a.size = Math.max(1, a.size - D * 0.45 * vetDef(a) * equipDef(a)); a.eq = Math.max(30, (a.eq || 100) - 3); t.garrison *= 0.5; t.morale = Math.max(0, t.morale - 25);
+    // 신탁의 고을은 불태우지 않고 차지하려 해서 덜 죽이고, 작은 고을이라도 차지해 지킨다
+    const orc = a.kind === 'conquer' && oracleTake(F) === t;
+    const kill = Math.min(t.pop * (orc ? 0.2 : 0.45), A * 0.4); t.pop -= kill; S.fx.push({ t: 'dmg', x: t.x, y: t.y - 1.4, age: 0, life: 1.6, v: Math.round(kill), big: true }); a.size = Math.max(1, a.size - D * 0.45 * vetDef(a) * equipDef(a)); a.eq = Math.max(30, (a.eq || 100) - 3); t.garrison *= 0.5; t.morale = Math.max(0, t.morale - 25);
     if (TF) loyHit(TF, 2);
-    if (a.kind === 'conquer' && A > D * 1.15 && t.pop >= 3) {
+    if (a.kind === 'conquer' && A > D * 1.15 && (t.pop >= 3 || (orc && t.pop >= 1))) {
       steleConquered(t, F);
       addXp(a, 15); const old = TF; if (t.capital || t.castle || t.pop >= 60) { deed(F, setName(t) + ' 함락'); deed(old, setName(t) + '을(를) 잃음'); } if (F.king) F.king.conq = (F.king.conq || 0) + 1; if (old && old.king) old.king.lost = (old.king.lost || 0) + 1; const wasCap = t.capital; t.fid = a.fid; t.garrison += a.size * 0.4; a.size *= 0.6; t.fear = 0; t.pop *= gt(a.cmd, 'cruel') ? 0.7 : 0.85; if (gt(a.cmd, 'cruel') && old) loyHit(old, 5); t.cd = 4; t.morale = 50; S.dirty = true;
       // 바다를 건너온 군대가 빼앗은 고을: 돌아갈 길이 없으니 대부분 성에 남아 지키고, 본국은 상륙선으로 증원군을 보낸다
@@ -312,6 +317,7 @@ function battleCore(a, t) {
       if (a.size >= 12 || t.pop > 40) log(F.base + '의 ' + who + '이(가) ' + setName(t) + '을(를) 약탈했다.', 'war');
       if (bigSiege) news('war', setName(t) + ' 공방전, ' + F.base + ' 승리', F.base + '의 ' + who + '이(가) ' + setName(t) + '의 방어를 무너뜨리고 성안을 약탈했다.', t.x, t.y);
     }
+    if (orc && t.fid === a.fid) t.pop = Math.max(t.pop, 3);
     if (t.pop < 3) { S.razed[t.id] = a.fid; destroySettlement(t, setName(t) + '이(가) 불타 사라졌다.'); }
   } else {
     a.size = Math.max(0, a.size - Math.min(a.size * 0.7, D * 0.6 * vetDef(a) * equipDef(a))); a.eq = Math.max(30, (a.eq || 100) - 4); t.pop -= Math.min(t.pop * 0.08, a.size * 0.3); t.morale = Math.min(100, t.morale + 6);

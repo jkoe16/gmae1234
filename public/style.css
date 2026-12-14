@@ -317,6 +317,9 @@ html.mobile .mychip { bottom: 10px; min-height: 36px; }
 html.mobile .achs { grid-template-columns: minmax(0, 1fr); }
 .mybtn { margin: 2px 0 8px; }
 .mybtn[aria-pressed="true"] { background: #f2c23a; color: #2a1e00; border-color: #c99a14; }
+.oracle { margin: 0 0 10px; padding: 8px 10px; border: 1px solid #c99a14; border-radius: 8px; background: rgba(242, 194, 58, 0.08); }
+.oracle .oh { font-family: var(--font-display); color: var(--gold); margin-right: 4px; }
+.oracle ul { margin: 4px 0 0; padding-left: 16px; }
 .inst-steps { margin: 12px 0 0; padding-left: 22px; display: grid; gap: 8px; line-height: 1.55; }
 
 /* ===== 휴대폰: 앱처럼 한 화면에 (지도 + 아래 상황판) ===== */
@@ -325,7 +328,7 @@ html.mobile header { margin-bottom: 6px; }
 html.mobile h1 { font-size: 19px; }
 html.mobile .date { font-size: 14px; }
 /* 신의 권능 여덟 개가 옆으로 밀리지 않고 한 줄에 다 보이게 */
-html.mobile .tools { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 4px; overflow: visible; }
+html.mobile .tools { display: grid; grid-template-columns: repeat(9, minmax(0, 1fr)); gap: 4px; overflow: visible; }
 html.mobile .tool { min-width: 0; min-height: 46px; padding: 4px 0 3px; }
 html.mobile .tool b { font-size: 17px; }
 html.mobile .tool span { font-size: 10.5px; white-space: nowrap; }

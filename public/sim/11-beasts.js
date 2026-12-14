@@ -231,3 +231,119 @@ function setMode(m) { S.weather.mode = m; weatherStep0(); const t = { abundant: 
 function weatherStep0() { const w = S.weather; let m = 1, d = 0; if (w.mode === 'abundant') m = 1.55; else if (w.mode === 'poor') m = 0.5; else if (w.mode === 'drought') d = 1; else if (w.ev) { if (w.ev.type === 'drought') d = 0.85; else if (w.ev.type === 'cold') m = 0.55; else if (w.ev.type === 'good') m = 1.35; else if (w.ev.type === 'flood') m = 0.8; } w.mult = m; w.drought = d; }
 function setGov(fid, gov) { const f = S.facs.get(fid); if (!f || f.rank < 3 || !GOV[gov] || f.gov === gov) return false; log(f.base + ' 왕국의 체제가 ' + GOV[f.gov].name + '에서 ' + GOV[gov].name + '(으)로 바뀌었다.', 'epic'); f.gov = gov; f.loyalty = Math.max(30, f.loyalty - 8); return true; }
 
+
+// ---------- 신탁: 내 나라에 명령 내리기 ----------
+// 플레이어가 '내 나라'에 한 번에 하나의 명령을 내린다. 얻어라(적 고을) · 개척하라(빈 땅) · 화친하라(전쟁 중인 나라).
+// 나라는 작전을 고를 때 신탁 목표를 먼저 본다(06-ops planJointOp·planAmphOp·planColony, 05-war aiWar).
+// 신탁이 없으면 어떤 계산도 하지 않고 난수도 쓰지 않으므로, 신탁을 쓰지 않은 세계는 예전과 똑같이 흘러간다.
+const ORACLE_YEARS = 10, ORACLE_KIND = { take: '얻어라', colony: '개척하라', peace: '화친하라' };
+function oracleOf(f) { const O = S.oracle; return O && f && O.fid === f.id ? O : null; }
+// 신탁이 노리는 적 고을 (얻어라). 이미 우리 땅이거나 사라졌으면 null
+function oracleTake(f) { const O = oracleOf(f); if (!O || O.kind !== 'take') return null; const t = S.sets.get(O.tid); return t && t.fid !== f.id && f.war[t.fid] ? t : null; }
+// 개척 신탁의 자리가 우리 땅과 이어지지 않은 곳(바다 건너)이면 그 자리
+function oracleSeaSpot(f, sets) { const O = oracleOf(f); if (!O || O.kind !== 'colony' || O.settle) return null; const ci = T.comp[Math.floor(O.y) * W + Math.floor(O.x)]; return sets.some(o => o.comp === ci) ? null : O; }
+function oracleLeft(O) { return Math.max(0, O.y0 + ORACLE_YEARS - S.year); }
+function oracleWar(f, t) {
+  const tf = S.facs.get(t.fid); if (!tf || tf.bandit || f.war[tf.id]) return;
+  delete f.truce[tf.id]; delete tf.truce[f.id];
+  declareWar(f, tf, '신의 뜻을 받들어 ' + setName(t) + '을(를) 얻고자 군사를 일으켰다.');
+  if (!(f.rank >= 2 && tf.rank >= 2 && (f.rank === 3 || tf.rank === 3))) log(f.base + '이(가) 신탁을 받들어 ' + tf.base + '에 싸움을 걸었다.', 'war');
+}
+// 신탁 내리기. take: a=고을 id · colony: a,b=지도 좌표 · peace: a=상대 나라 id. 성공하면 { O }, 안 되면 { err }
+function setOracle(kind, a, b) {
+  const f = S.myFid != null ? S.facs.get(S.myFid) : null;
+  if (!f) return { err: '먼저 세력 정보에서 ☆ 내 나라로 정하기를 눌러 주세요.' };
+  const sets = setsOf(f); if (!sets.length) return { err: '내 나라에 고을이 없습니다.' };
+  let O = null;
+  if (kind === 'take') {
+    const t = S.sets.get(a); if (!t) return { err: '고을을 찾지 못했습니다.' };
+    if (t.fid === f.id) return { err: '이미 내 나라 고을입니다. 다른 나라의 고을을 누르세요.' };
+    if (t.fid === S.bid) return { err: '도적 산채는 신탁으로 정할 수 없습니다. 천벌로 쓸어버릴 수 있습니다.' };
+    const tf = S.facs.get(t.fid); if (!tf) return { err: '이 고을은 주인이 없습니다.' };
+    O = { kind, tid: t.id, tfid: t.fid, tname: setName(t), x: t.x, y: t.y };
+  } else if (kind === 'colony') {
+    const i = Math.floor(b) * W + Math.floor(a);
+    if (!inb(Math.floor(a), Math.floor(b)) || !T.build[i]) return { err: '고을을 세울 수 있는 뭍을 고르세요.' };
+    for (const s of S.sets.values()) if (Math.hypot(s.x - a, s.y - b) < 6) return { err: '가까이에 이미 고을이 있습니다. 조금 떨어진 빈 땅을 고르세요.' };
+    const ci = T.comp[i], land = sets.some(o => o.comp === ci);
+    if (!land) {
+      if (seaNear(a, b, 5) < 0) return { err: '바다 건너 땅은 배를 댈 수 있는 바닷가를 골라야 합니다.' };
+      if (!sets.some(o => o.port && o.dock >= 0)) return { err: '바다 건너 개척하려면 내 나라에 항구가 있어야 합니다.' };
+      if (!sets.some(o => o.port && o.dock >= 0 && Math.hypot(o.x - a, o.y - b) <= 120)) return { err: '우리 항구에서 너무 먼 땅입니다. 배로 닿을 만한 가까운 바닷가를 고르세요.' };
+      if (!sets.some(o => o.yard) && !S.ships.some(sh => sh.fid === f.id && sh.type === 'land')) return { err: '바다 건너 개척하려면 내 나라에 조선소나 상륙선이 있어야 합니다.' };
+    }
+    const reg = regionOf(a, b);
+    O = { kind, tid: -1, tfid: -1, tname: (reg ? reg + ' ' : '') + '빈 땅', x: a, y: b, sea: !land };
+  } else if (kind === 'peace') {
+    const o = S.facs.get(a); if (!o || o.bandit || o.id === f.id) return { err: '화친할 나라를 찾지 못했습니다.' };
+    if (!f.war[o.id]) return { err: o.base + '와(과)는 싸우고 있지 않습니다.' };
+    const [x, y] = capXY(o);
+    O = { kind, tid: -1, tfid: o.id, tname: o.base, x, y };
+  } else return { err: '알 수 없는 신탁입니다.' };
+  if (S.oracle) log('신이 ' + S.oracle.tname + '에 대한 신탁을 거두고 새 신탁을 내렸다.', 'info');
+  O.id = (S.oracleId = (S.oracleId || 0) + 1); O.fid = f.id; O.y0 = S.year; O.s0 = S.season;
+  S.oracle = O;
+  if (kind === 'take') oracleWar(f, S.sets.get(O.tid));
+  const what = kind === 'take' ? O.tname + '을(를) 얻어라' : kind === 'colony' ? O.tname + '을(를) 개척하라' : O.tname + '와(과) 화친하라';
+  news('oracle', '신탁 · ' + what, Sim_facName(f) + '에 신탁이 내렸다. "' + what + '." ' + ORACLE_YEARS + '년 안에 이루면 백성이 신의 뜻을 믿고 따른다.', O.x, O.y);
+  return { O };
+}
+function clearOracle(quiet) { const O = S.oracle; if (!O) return false; S.oracle = null; if (!quiet) log('신이 ' + O.tname + '에 대한 신탁을 거두었다.', 'info'); return true; }
+function oracleEnd(f, res, msg) {
+  const O = S.oracle; S.oracle = null; if (!O) return;
+  const R = S.oracleRec || (S.oracleRec = { ok: 0, fail: 0 });
+  if (res === 'ok') {
+    R.ok++; f.loyalty = Math.min(100, (f.loyalty || 0) + 10);
+    news('oracle', '신탁이 이루어지다 · ' + O.tname, Sim_facName(f) + '이(가) ' + msg + ' 백성이 하늘의 뜻을 보았다며 기뻐한다. (민심 +10)', O.x, O.y);
+    deed(f, '신탁을 이룸 · ' + O.tname);
+  } else if (res === 'fail') {
+    R.fail++; loyHit(f, 6);
+    news('oracle', '신탁을 이루지 못하다 · ' + O.tname, Sim_facName(f) + '이(가) ' + msg + ' 백성 사이에 하늘이 등을 돌렸다는 말이 돈다.', O.x, O.y);
+  } else log(msg, 'info');
+  const H = S.oracleHist || (S.oracleHist = []); H.unshift({ y: S.year, kind: O.kind, tname: O.tname, res, fid: f.id }); if (H.length > 12) H.pop();
+}
+// 개척 신탁(같은 뭍): 가장 가까운 큰 고을에서 이주민을 보낸다. 걸어서 가는 동안 기다렸다가 고을을 세운다.
+function oracleSettle(f, O) {
+  const ci = T.comp[Math.floor(O.y) * W + Math.floor(O.x)];
+  if (O.settle) {
+    if (S.clock < O.settle.at) return;
+    const site = findSite(O.x, O.y, 0, 4, { sep: 6, fert: 0.1, comp: ci }) || findSite(O.x, O.y, 2, 9, { sep: 6, fert: 0.05, comp: ci });
+    if (!site) { O.settle = null; return; }
+    const ns = newSettlement(site.x, site.y, f.id, O.settle.pop, { food: O.settle.food }); ns.live = O.settle.pop * 0.2; S.dirty = true; rebuildByFac();
+    log(O.settle.from + '에서 떠난 이주민 ' + Math.round(O.settle.pop) + '명이 ' + setName(ns) + '을(를) 세웠다.', 'good');
+    O.settle = null; return;
+  }
+  if (O.sea) return; // 바다 건너는 개척 원정(planColony)이 맡는다
+  if ((f.treasury || 0) < 30 && f.rank >= 1) return;
+  let src = null, sd = 90;
+  for (const s of setsOf(f)) { if (s.comp !== ci || s.castle || s.outpost || s.pop < 50) continue; const d = Math.hypot(s.x - O.x, s.y - O.y); if (d < sd) { sd = d; src = s; } }
+  if (!src) return;
+  const pop = Math.min(30, src.pop * 0.2), food = Math.max(0, Math.min(src.food * 0.3, pop * 6));
+  src.pop -= pop; src.food -= food; if (f.rank >= 1) f.treasury -= 30; src.cd = Math.max(src.cd || 0, 2);
+  O.settle = { at: S.clock + sd / 4, pop, food, from: setName(src) };
+  log(Sim_facName(f) + '이(가) 신탁을 받들어 ' + setName(src) + '의 백성 ' + Math.round(pop) + '명을 ' + O.tname + '(으)로 보냈다.', 'info');
+}
+// 철마다 한 번 (12-main의 마지막 철 조각에서). 신탁이 없으면 아무것도 하지 않는다.
+function oracleSeason() {
+  const O = S.oracle; if (!O) return;
+  const f = S.facs.get(O.fid);
+  if (!f || S.myFid !== O.fid) { S.oracle = null; return; }
+  if (O.kind === 'take') {
+    const t = S.sets.get(O.tid);
+    if (!t) return oracleEnd(f, 'void', O.tname + '이(가) 사라져 신탁을 거두었다.');
+    if (t.fid === f.id) return oracleEnd(f, 'ok', O.tname + '을(를) 얻어 신탁을 이루었다.');
+    if (t.fid === S.bid) return oracleEnd(f, 'void', O.tname + '이(가) 도적에게 넘어가 신탁을 거두었다.');
+    O.tfid = t.fid; O.tname = setName(t); oracleWar(f, t);
+  } else if (O.kind === 'peace') {
+    const o = S.facs.get(O.tfid);
+    if (!o) return oracleEnd(f, 'void', O.tname + '이(가) 사라져 신탁을 거두었다.');
+    if (!f.war[o.id]) return oracleEnd(f, 'ok', o.base + '와(과) 화친해 신탁을 이루었다.');
+    const p = 0.12 + ((f.pop || 0) >= (o.pop || 0) ? 0.08 : 0) + ((o.loyalty || 50) < 40 ? 0.06 : 0) + (livingTalent(f, 'dip') ? 0.08 : 0) - (ft(o, 'warlike') ? 0.05 : 0);
+    if (rnd() < p) { makePeace(f, o); return oracleEnd(f, 'ok', o.base + '와(과) 화친해 신탁을 이루었다.'); }
+  } else if (O.kind === 'colony') {
+    for (const s of S.sets.values()) if (s.fid === f.id && Math.hypot(s.x - O.x, s.y - O.y) < 7) return oracleEnd(f, 'ok', O.tname + '에 ' + setName(s) + '을(를) 세워 신탁을 이루었다.');
+    oracleSettle(f, O);
+  }
+  if (S.oracle === O && (S.year > O.y0 + ORACLE_YEARS || (S.year === O.y0 + ORACLE_YEARS && S.season >= O.s0)))
+    oracleEnd(f, 'fail', ORACLE_YEARS + '년 동안 ' + O.tname + '에 대한 신탁을 이루지 못했다.');
+}

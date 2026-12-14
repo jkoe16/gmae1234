@@ -996,7 +996,7 @@ function frame(now) {
     }
     if (!small) { ctx.fillStyle = '#1c1712'; ctx.fill(ppl); ctx.fillStyle = '#f4efe2'; ctx.fill(liv); } }
   drawOps(S, vis, t);
-  drawMy(t);
+  drawMy(t); drawOracle(t);
   for (const w of (S.wrecks || [])) if (vis(w.x, w.y, 4)) drawWreck(w, t);
   for (const sh of S.ships) if (vis(sh.x, sh.y, 3)) drawShip(sh, t);
   for (const c of S.caravans) if (vis(c.x, c.y, 2)) drawCaravan(c);
@@ -1089,7 +1089,7 @@ function loop(now) {
 }
 
 // ---------- panel ----------
-const NTAG = { war: '전쟁', peace: '평화협정', policy: '정책 발표', found: '건국', coup: '정변', succ: '왕위', rebel: '반란', fall: '함락', merge: '합병', end: '멸망', disaster: '재난', good: '풍년', god: '신의 뜻', wall: '축성', siege: '포위', beast: '요괴', han: '한강', naval: '해군', absurd: '황당', culture: '문화', talent: '인재', bandit: '도적', op: '작전', colony: '개척' };
+const NTAG = { war: '전쟁', peace: '평화협정', policy: '정책 발표', found: '건국', coup: '정변', succ: '왕위', rebel: '반란', fall: '함락', merge: '합병', end: '멸망', disaster: '재난', good: '풍년', god: '신의 뜻', wall: '축성', siege: '포위', beast: '요괴', han: '한강', naval: '해군', absurd: '황당', culture: '문화', talent: '인재', bandit: '도적', op: '작전', colony: '개척', oracle: '신탁' };
 const TRAIT_TX = { brave: '용맹한 왕이라 군대가 강하다.', kind: '인자해서 민심이 두텁다.', wise: '현명해서 농사가 더 잘된다.', greedy: '탐욕스러워 세금을 더 거두고 민심이 흔들린다.', cunning: '교활해서 전쟁을 즐긴다.' };
 function focusAt(x, y) { if (x == null) return; view.s = Math.max(view.s, view.fit * 3 * ZS); view.x = view.cw / 2 - x * K * view.s; view.y = view.ch / 2 - y * K * view.s; clampView(); }
 function newsCard(n) {
@@ -1218,7 +1218,7 @@ function updatePanel() {
     if (!f) { st.sel = null; box.innerHTML = '<p class="muted">선택한 세력이 사라졌습니다.</p>'; }
     else {
       const names = o => Object.keys(o).map(k => S.facs.get(+k)).filter(Boolean).map(x => '<span class="sw" style="background:' + x.color + '"></span>' + Sim.facName(x));
-      let h = '<h3><span class="sw" style="background:' + f.color + '"></span>' + Sim.facName(f) + '</h3>' + (f.bandit ? '' : '<button type="button" class="chip mybtn" data-my="' + f.id + '" aria-pressed="' + (S.myFid === f.id) + '">' + (S.myFid === f.id ? '★ 내 나라 (누르면 해제)' : '☆ 내 나라로 정하기') + '</button>') + '<dl class="kv"><dt>특성</dt><dd>' + fTags(f) + '</dd><dt>규모</dt><dd>정착지 ' + f.n + ' · 인구 ' + num(f.pop) + ' · 성 ' + f.castles + ' · 군대 ' + S.armies.filter(a => a.fid === f.id).length + '</dd>' + '<dt>문화</dt><dd>' + (Sim.CULTURES[f.culture] ? Sim.CULTURES[f.culture].name : '') + ' · 기념물 ' + [...S.sets.values()].filter(o => o.fid === f.id && o.landmark).length + ' · 비석 ' + (S.steles || []).filter(x => x.fid === f.id && !x.down).length + '</dd>' +
+      let h = '<h3><span class="sw" style="background:' + f.color + '"></span>' + Sim.facName(f) + '</h3>' + (f.bandit ? '' : '<button type="button" class="chip mybtn" data-my="' + f.id + '" aria-pressed="' + (S.myFid === f.id) + '">' + (S.myFid === f.id ? '★ 내 나라 (누르면 해제)' : '☆ 내 나라로 정하기') + '</button>') + oracleBox(f) + '<dl class="kv"><dt>특성</dt><dd>' + fTags(f) + '</dd><dt>규모</dt><dd>정착지 ' + f.n + ' · 인구 ' + num(f.pop) + ' · 성 ' + f.castles + ' · 군대 ' + S.armies.filter(a => a.fid === f.id).length + '</dd>' + '<dt>문화</dt><dd>' + (Sim.CULTURES[f.culture] ? Sim.CULTURES[f.culture].name : '') + ' · 기념물 ' + [...S.sets.values()].filter(o => o.fid === f.id && o.landmark).length + ' · 비석 ' + (S.steles || []).filter(x => x.fid === f.id && !x.down).length + '</dd>' +
         '<dt>GDP</dt><dd>' + num(f.gdp || 0) + '냥/년 · 1인당 ' + (f.gdpPc || 0).toFixed(1) + '</dd>' +
         '<dt>무장</dt><dd>장비 +' + Math.round((Sim.equip(f) - 1) * 100) + '% ' + bar(Sim.equip(f) - 1, 0.35) + '</dd>' +
         (f.rank < 3 ? '<dt>국고</dt><dd>' + num(f.treasury || 0) + '냥</dd>' : '') +
@@ -1375,6 +1375,34 @@ function apply(p, first) {
   else if (st.tool === 'curse') { Sim.addZone(p.x, p.y, st.radius, 'curse', 8); if (first) toast('이 땅에 가뭄이 듭니다. 2년간 지속'); }
   else if (st.tool === 'beast') { if (first) { const r = Sim.summonBeast(st.beast, p.x, p.y); if (r.err) toast(r.err); else { toast(Sim.BEASTS[st.beast].name + '을(를) 풀어 놓았습니다.'); st.sel = { type: 'beast', id: r.b.id }; updatePanel(); } } }
   else if (st.tool === 'plague') { Sim.addZone(p.x, p.y, st.radius, 'plague', 6); if (first) toast('이 땅에 역병이 번집니다.'); }
+  else if (st.tool === 'oracle') { if (first) oracleAt(p); }
+}
+// 신탁: 다른 나라 고을을 누르면 '얻어라', 빈 땅을 누르면 '개척하라'. 적국 화친은 세력 창에서 내린다.
+function oracleWhat(O) { return O.kind === 'take' ? O.tname + '을(를) 얻어라' : O.kind === 'colony' ? O.tname + '을(를) 개척하라' : O.tname + '와(과) 화친하라'; }
+function oracleAt(p) {
+  const S = Sim.S; if (!myFac()) { toast('먼저 세력 정보에서 ☆ 내 나라로 정하기를 눌러 주세요.'); return; }
+  let best = null, bd = 2.6; for (const s of S.sets.values()) { const d = Math.hypot(s.x - p.x, s.y - p.y); if (d < bd) { bd = d; best = s; } }
+  const r = best ? Sim.setOracle('take', best.id) : Sim.setOracle('colony', p.x, p.y);
+  if (r.err) { toast(r.err); return; }
+  toast('神 신탁: ' + oracleWhat(r.O) + ' (' + Sim.ORACLE_YEARS + '년 안에)');
+  updateMy(); updatePanel();
+}
+function oracleBox(f) {
+  const S = Sim.S, me = myFac(); if (!me || f.bandit) return '';
+  const O = S.oracle && S.oracle.fid === me.id ? S.oracle : null;
+  if (f.id !== me.id) {
+    if (!me.war[f.id]) return '';
+    const on = !!(O && O.kind === 'peace' && O.tfid === f.id);
+    return '<button type="button" class="chip mybtn" data-orpeace="' + f.id + '" aria-pressed="' + on + '">' + (on ? '神 화친 신탁을 내렸음' : '神 이 나라와 화친하라 (신탁)') + '</button>';
+  }
+  const R = S.oracleRec || { ok: 0, fail: 0 }, H = (S.oracleHist || []).filter(x => x.fid === me.id).slice(0, 3);
+  const RES = { ok: '이룸', fail: '못 이룸', void: '거둠' };
+  let h = '<div class="oracle"><span class="oh">神 신탁</span>';
+  if (O) { const left = Sim.oracleLeft(O); h += josa(oracleWhat(O)) + ' · <b>' + (left > 0 ? left + '년 남음' : '올해까지') + '</b> <button type="button" class="chip sm" data-orx="1">거두기</button>'; }
+  else h += '<span class="muted small">神 도구로 다른 나라 고을을 누르면 "얻어라", 빈 땅을 누르면 "개척하라". 적국은 그 나라 세력 창에서 "화친하라".</span>';
+  h += '<div class="muted small">이룸 ' + R.ok + ' · 못 이룸 ' + R.fail + '</div>';
+  if (H.length) h += '<ul class="muted small">' + H.map(x => '<li>' + x.y + '년 ' + josa(x.tname + ' ' + Sim.ORACLE_KIND[x.kind]) + ' · ' + RES[x.res] + '</li>').join('') + '</ul>';
+  return h + '</div>';
 }
 function wallAt(p, R) {
   const S = Sim.S; let best = null, bd = R;
@@ -1459,8 +1487,8 @@ if (window.ResizeObserver) new ResizeObserver(resize).observe(vp); window.addEve
 function setTool(t) {
   st.tool = t; document.querySelectorAll('[data-tool]').forEach(b => b.setAttribute('aria-pressed', b.dataset.tool === t ? 'true' : 'false'));
   cv.style.cursor = t === 'select' ? 'pointer' : 'crosshair';
-  $('radius-row').hidden = (t === 'select' || t === 'summon' || t === 'wall' || t === 'beast'); $('beast-row').hidden = t !== 'beast';
-  const tips = { select: '마을·성·군대를 눌러 살펴봅니다.', summon: '뭍을 누르거나 끌어 사람을 내립니다. 다섯이 모이면 부족이 됩니다.', smite: '범위 안의 사람·마을·군대를 쓸어버립니다.', bless: '범위 안 농사가 1.5배 풍년이 됩니다.', curse: '범위 안에 가뭄이 듭니다.', plague: '범위 안 인구가 철마다 줄어듭니다.', beast: '고른 요괴를 누른 곳에 풉니다. 천벌로 없앨 수 있습니다.', wall: '나라 땅에서 시작해 끌면 성벽이 섭니다.' };
+  $('radius-row').hidden = (t === 'select' || t === 'summon' || t === 'wall' || t === 'beast' || t === 'oracle'); $('beast-row').hidden = t !== 'beast';
+  const tips = { select: '마을·성·군대를 눌러 살펴봅니다.', summon: '뭍을 누르거나 끌어 사람을 내립니다. 다섯이 모이면 부족이 됩니다.', smite: '범위 안의 사람·마을·군대를 쓸어버립니다.', bless: '범위 안 농사가 1.5배 풍년이 됩니다.', curse: '범위 안에 가뭄이 듭니다.', plague: '범위 안 인구가 철마다 줄어듭니다.', beast: '고른 요괴를 누른 곳에 풉니다. 천벌로 없앨 수 있습니다.', wall: '나라 땅에서 시작해 끌면 성벽이 섭니다.', oracle: '내 나라에 신탁을 내립니다. 다른 나라 고을을 누르면 얻어라, 빈 땅을 누르면 개척하라. ' + Sim.ORACLE_YEARS + '년 안에 이루면 민심이 오릅니다.' };
   showTip(tips[t]);
 }
 document.querySelectorAll('[data-tool]').forEach(b => b.addEventListener('click', () => setTool(b.dataset.tool)));
@@ -1483,6 +1511,8 @@ $('fac-list').addEventListener('click', e => { const b = e.target.closest('[data
 $('sel-body').addEventListener('pointerdown', e => {
   const kb = e.target.closest('[data-kings]'); if (kb) { openKings(+kb.dataset.kings); return; }
   const mb = e.target.closest('[data-my]'); if (mb) { setMy(+mb.dataset.my); return; }
+  const orx = e.target.closest('[data-orx]'); if (orx) { if (Sim.clearOracle()) toast('신탁을 거두었습니다.'); updateMy(); updatePanel(); return; }
+  const orp = e.target.closest('[data-orpeace]'); if (orp) { const r = Sim.setOracle('peace', +orp.dataset.orpeace); toast(r.err || '神 신탁: ' + oracleWhat(r.O) + ' (' + Sim.ORACLE_YEARS + '년 안에)'); updateMy(); updatePanel(); return; }
   if (st.sel && st.sel.type === 'wall') { const wb = e.target.closest('[data-wall]'); if (!wb) return; if (wb.dataset.wall === 'seg') Sim.godDismantle('seg', st.sel.sid); else Sim.godDismantle('all', st.sel.gid); updatePanel(); return; }
   const fm = e.target.closest('[data-favme]'); if (fm && st.sel && st.sel.type === 'army') { const a = Sim.S.armies.find(x => x.id === st.sel.id); if (a && a.cmd) setFav(a.cmd, !a.cmd.fav); updatePanel(); return; }
   const fg = e.target.closest('[data-favg]'); if (fg) { const [fid, nm] = fg.dataset.favg.split(':'); const F = Sim.S.facs.get(+fid); const g = F && (F.gens || []).find(x => x.name === decodeURIComponent(nm) && !x.dead); if (g) setFav(g, !g.fav); updatePanel(); return; }
@@ -1600,7 +1630,8 @@ window.KWB = { saveTo, loadFrom, loadRec, renderSlots };
 // 나라 하나를 '내 나라'로 정하면 지도 아래에 늘 보이고, 도성에 금빛 고리가 뜬다. 저장한 세계에도 함께 남는다.
 function myFac() { const S = Sim.S; return S && S.myFid != null ? S.facs.get(S.myFid) : null; }
 function setMy(fid) {
-  const S = Sim.S; if (fid == null || S.myFid === fid) { S.myFid = null; toast('내 나라를 해제했습니다.'); }
+  const S = Sim.S; if (S.oracle) Sim.clearOracle(true); // 신탁은 그 나라에 내린 것이라 내 나라를 바꾸면 거둔다
+  if (fid == null || S.myFid === fid) { S.myFid = null; toast('내 나라를 해제했습니다.'); }
   else { S.myFid = fid; const f = S.facs.get(fid); toast('★ ' + Sim.facName(f) + '을(를) 내 나라로 정했습니다.'); }
   updateMy(); updatePanel();
 }
@@ -1615,7 +1646,7 @@ function updateMy() {
   if (!f) { chip.hidden = true; return; }
   S.myName = Sim.facName(f);
   let rank = 1; for (const o of S.facs.values()) if (!o.bandit && (o.pop || 0) > (f.pop || 0)) rank++;
-  chip.textContent = '★ 내 나라 · ' + S.myName + ' · 고을 ' + (f.n || 0) + ' · 인구 ' + num(f.pop || 0) + ' · ' + rank + '위';
+  chip.textContent = '★ 내 나라 · ' + S.myName + ' · 고을 ' + (f.n || 0) + ' · 인구 ' + num(f.pop || 0) + ' · ' + rank + '위' + (S.oracle && S.oracle.fid === f.id ? ' · 神 ' + S.oracle.tname + ' ' + Sim.oracleLeft(S.oracle) + '년' : '');
   chip.hidden = false;
 }
 $('mychip').addEventListener('click', () => { const f = myFac(); if (!f) return; st.sel = { type: 'fac', id: f.id }; const c = Sim.S.sets.get(f.capital) || [...Sim.S.sets.values()].find(s => s.fid === f.id); if (c) focusAt(c.x, c.y); updatePanel(); if (IS_MOBILE) mobileTab('sel'); });
@@ -1623,6 +1654,16 @@ function drawMy(t) {
   const f = myFac(); if (!f) return; const c = Sim.S.sets.get(f.capital); if (!c) return;
   const r = (16 + (t * 1.2 % 1) * 10) / Math.max(0.6, view.s), a = 1 - (t * 1.2 % 1);
   ctx.beginPath(); ctx.arc(c.x * K, c.y * K, r + 10, 0, 7); ctx.strokeStyle = 'rgba(255,210,63,' + (0.85 * a).toFixed(2) + ')'; ctx.lineWidth = 3 / Math.max(0.6, view.s); ctx.stroke();
+}
+// 신탁의 목표에는 금빛 점선 고리와 神 글자가 뜬다
+function drawOracle(t) {
+  const S = Sim.S, O = S.oracle; if (!O || S.myFid !== O.fid) return;
+  let x = O.x, y = O.y; if (O.kind === 'take') { const s = S.sets.get(O.tid); if (s) { x = s.x; y = s.y; } } else if (O.kind === 'peace') { const o = S.facs.get(O.tfid), c = o && S.sets.get(o.capital); if (c) { x = c.x; y = c.y; } }
+  const z = Math.max(0.6, view.s), r = 18 / z, a = 0.6 + 0.4 * Math.sin(t * 3);
+  ctx.save(); ctx.setLineDash([5 / z, 4 / z]); ctx.lineDashOffset = -t * 12 / z;
+  ctx.beginPath(); ctx.arc(x * K, y * K, r, 0, 7); ctx.strokeStyle = 'rgba(255,210,63,' + a.toFixed(2) + ')'; ctx.lineWidth = 2.5 / z; ctx.stroke(); ctx.setLineDash([]);
+  ctx.font = 'bold ' + Math.round(14 / z) + 'px serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'bottom'; ctx.lineWidth = 3 / z; ctx.strokeStyle = 'rgba(40,25,0,0.85)'; ctx.strokeText('神', x * K, y * K - r - 2 / z); ctx.fillStyle = '#ffd23f'; ctx.fillText('神', x * K, y * K - r - 2 / z);
+  ctx.restore();
 }
 
 // ---------- 역사: 연표·영토 변화·업적 ----------
@@ -1684,6 +1725,8 @@ const ACH = [
   ['pop100k', '인구 십만', '온 세상 인구가 10만을 넘었다', (S, t) => t.pop >= 100000],
   ['naval', '바다의 싸움', '판옥선이 처음으로 배를 격침했다', S => S.news.some(n => n.k === 'naval')],
   ['colony', '바다 건너 개척', '개척 원정대가 바다 건너 고을을 세웠다', S => (S.chron || []).some(n => n.k === 'colony')],
+  ['oracle1', '신의 뜻', '내 나라가 신탁을 처음으로 이루었다', S => ((S.oracleRec || {}).ok || 0) >= 1],
+  ['oracle5', '천명', '내 나라가 신탁을 다섯 번 이루었다', S => ((S.oracleRec || {}).ok || 0) >= 5],
   ['han', '한강의 주인', '한강 유역을 손에 넣은 나라가 나왔다', S => (S.chron || []).some(n => n.k === 'han')],
   ['coup', '정변과 반란', '왕이 쫓겨나거나 반란이 일어났다', S => (S.chron || []).some(n => n.k === 'coup' || n.k === 'rebel')],
   ['absurd', '어이없는 죽음', '0.00001%의 황당한 죽음을 목격했다', S => (S.absurd || []).length > 0],

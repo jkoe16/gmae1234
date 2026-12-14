@@ -84,6 +84,7 @@ function navyFac(f, sets) {
   const myShips = S.ships.filter(sh => sh.fid === f.id);
   for (const sh of myShips) { const up = SHIPS[sh.type].up * (sh.hulls || 1); if (f.treasury >= up) f.treasury -= up; else { sh.hp -= 12 * (sh.hulls || 1); hullLoss(sh, null); if (sh.hp <= 0) { sh.dead = true; log(f.base + '이(가) 돈이 없어 ' + SHIPS[sh.type].name + '을(를) 돌보지 못해 배가 썩어 버렸다.', 'bad'); } } }
   mergeFleets(f);
+  const orSea = !!oracleSeaSpot(f, sets); // 신탁이 바다 건너 땅을 정했다
   for (const s of sets) {
     if (!s.yard) continue;
     if (s.shipBuild) {
@@ -98,7 +99,7 @@ function navyFac(f, sets) {
       continue;
     }
     // 배 상한은 짓고 있는 배까지 세어야 한다 (예전엔 여러 조선소가 동시에 지어 40척 상한을 넘어 80척까지 늘었다)
-    if (S.season !== 1 || S.ships.length + shipsBuilding() >= SHIP_CAP) continue;
+    if (S.season !== 1 || S.ships.length + shipsBuilding() >= SHIP_CAP + (orSea && shipsOf(f.id, 'land') < 1 ? 3 : 0)) continue; // 신탁의 개척선은 상한을 조금 넘겨서라도 짓는다
     const yards = sets.filter(o => o.yard).length; const war = Object.keys(f.war).length > 0;
     const isl = sets.filter(o => o.comp !== T.mainComp).length > sets.length / 2; f.island = isl;
     const wantL = (f.wantLand || 0) >= S.year, wantC = (f.colonyWant || 0) >= S.year;
@@ -107,7 +108,7 @@ function navyFac(f, sets) {
     if (war && wantL && shipsOf(f.id, 'land') < lim.land && f.treasury >= SHIPS.land.cost * 1.3) type = 'land'; // 상륙 작전에 배가 모자란다
     else if (war && shipsOf(f.id, 'war') < lim.war && f.treasury >= SHIPS.war.cost * 1.6) type = 'war';
     else if (war && shipsOf(f.id, 'land') < lim.land && f.treasury >= SHIPS.land.cost * 1.6 && rnd() < 0.6) type = 'land';
-    else if (!war && wantC && shipsOf(f.id, 'land') < 1 + (isl ? 1 : 0) && f.treasury >= SHIPS.land.cost * 1.5) type = 'land'; // 개척선
+    else if ((!war || orSea) && (wantC || orSea) && shipsOf(f.id, 'land') < 1 + (isl ? 1 : 0) && f.treasury >= SHIPS.land.cost * (orSea ? 1.1 : 1.5)) type = 'land'; // 개척선 (신탁이 바다 건너 땅을 정하면 싸우는 중에도 짓는다)
     else if (shipsOf(f.id, 'trade') < lim.trade && f.treasury >= SHIPS.trade.cost * 1.4) type = 'trade';
     else if (!war && shipsOf(f.id, 'war') < (isl ? 2 : 1) && f.treasury >= SHIPS.war.cost * (isl ? 1.8 : 2.5)) type = 'war';
     else if (isl && f.ag > 0.45 && shipsOf(f.id, 'land') < lim.land && f.treasury >= SHIPS.land.cost * 1.8) type = 'land';
