@@ -1778,6 +1778,9 @@ async function checkAppUpdate() {
     const rel = await (await fetch('https://api.github.com/repos/jkoe16/gmae1234/releases/tags/' + kind.tag, { cache: 'no-store', signal: ctl.signal, headers: { Accept: 'application/vnd.github+json' } })).json();
     const m = /build (\d+)/.exec(rel && rel.name || ''); const latest = m ? +m[1] : 0;
     if (!(latest > (+mine.build || 0))) return;
+    // v3.3부터 게임 파일은 ota.js가 스스로 받아 바꾼다. 앱 껍데기(shell)까지 바뀐 때만 새로 깔라고 알린다
+    const sh = /shell ([0-9a-f]+)/.exec(rel && rel.name || '');
+    if (window.__kwbOta && window.__kwbOta.app && mine.shell && sh && sh[1] === mine.shell) return;
     let skip = 0; try { skip = +localStorage.getItem(kind.skip) || 0; } catch (e) {}
     if (skip >= latest) return;
     const bar = document.createElement('div'); bar.className = 'updbar'; bar.setAttribute('role', 'status');

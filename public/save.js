@@ -101,7 +101,7 @@ const KWSave = (() => {
   let wk = null, wkId = 0; const wkWait = new Map();
   function worker() {
     if (wk === false) return null; if (wk) return wk;
-    try { wk = new Worker('save-worker.js');
+    try { wk = new Worker(window.__kwbOta ? window.__kwbOta.url('save-worker.js') : 'save-worker.js'); // 앱이 스스로 받은 새 판이면 그 판의 일꾼 파일
       wk.onmessage = e => { const c = wkWait.get(e.data.id); if (!c) return; wkWait.delete(e.data.id); if (e.data.ok) c[0](true); else c[1](new Error(e.data.err)); };
       wk.onerror = ev => { if (ev && ev.preventDefault) ev.preventDefault(); wk = false; for (const c of wkWait.values()) c[1](new Error('저장 일꾼을 쓸 수 없습니다')); wkWait.clear(); };
     } catch (e) { wk = false; }
