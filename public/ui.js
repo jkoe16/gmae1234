@@ -16,12 +16,17 @@ function resetView() { view.s = view.fit * 2.5 * ZS; const c = Sim.ll(127.2, 37.
 let IS_MOBILE = false, curTab = 'status';
 let sheetOpen = false;
 // 휴대폰: 상황판은 아래에서 올라오는 판. 같은 탭을 다시 누르거나 ▾를 누르면 접힌다
-function setSheet(on) { sheetOpen = !!on; document.documentElement.classList.toggle('sheet-open', sheetOpen); const x = $('sheet-x'); if (x) x.hidden = !sheetOpen; }
+function setSheet(on) { sheetOpen = !!on; document.documentElement.classList.toggle('sheet-open', sheetOpen); const x = $('sheet-x'); if (x) x.hidden = !sheetOpen; if (IS_MOBILE) requestAnimationFrame(fitMap); }
 // 도구 설명은 지도 위에 잠깐 띄웠다가 흐려진다
 let tipT = 0; function showTip(t) { const el = document.getElementById('tool-tip'); el.textContent = t; el.classList.remove('fade'); clearTimeout(tipT); tipT = setTimeout(() => el.classList.add('fade'), 5000); }
-function fitMap() { if (!IS_MOBILE) { document.documentElement.style.removeProperty('--mapH'); return; } const vp = document.getElementById('vp'), tabs = document.getElementById('mtabs'); if (!vp) return; const top = vp.getBoundingClientRect().top + scrollY, bar = tabs ? tabs.offsetHeight + 14 : 64; document.documentElement.style.setProperty('--mapH', Math.max(320, Math.round(innerHeight - top - bar - 8)) + 'px'); }
+function fitMap() { if (!IS_MOBILE) { document.documentElement.style.removeProperty('--mapH'); return; } const vp = document.getElementById('vp'), tabs = document.getElementById('mtabs'); if (!vp) return; const top = vp.getBoundingClientRect().top + scrollY, short = document.documentElement.classList.contains('short');
+  // 가로로 눕힌 휴대폰: 상황판을 열면 오른쪽에 붙으므로 아래 띠만큼 뺄 필요가 없다
+  const bar = (short && sheetOpen) ? 0 : (tabs ? tabs.offsetHeight + 14 : 64);
+  document.documentElement.style.setProperty('--mapH', Math.max(short ? 160 : 320, Math.round(innerHeight - top - bar - 8)) + 'px'); }
 function mobileTab(t, tap) { if (IS_MOBILE && t) { if (tap && t === curTab && sheetOpen) setSheet(false); else setSheet(true); } if (t) curTab = t; if (t === 'sel' && !IS_MOBILE && document.documentElement.classList.contains('drawer-off') && !document.fullscreenElement && !document.documentElement.classList.contains('fullmap')) document.documentElement.classList.remove('drawer-off'); document.querySelectorAll('#mtabs [data-mt]').forEach(b => b.setAttribute('aria-pressed', b.dataset.mt === curTab ? 'true' : 'false')); document.querySelectorAll('.side > .card').forEach(c => c.classList.toggle('on', c.dataset.pane === curTab)); }
-function applyMobile() { const m = innerWidth <= 900 || (matchMedia('(pointer: coarse)').matches && innerWidth < 1100); IS_MOBILE = m; document.documentElement.classList.toggle('mobile', m); if (!m) setSheet(false); mobileTab(); requestAnimationFrame(fitMap); }
+function applyMobile() { const m = innerWidth <= 900 || (matchMedia('(pointer: coarse)').matches && innerWidth < 1100); IS_MOBILE = m; document.documentElement.classList.toggle('mobile', m);
+  // 높이가 낮은 가로 화면(휴대폰을 눕힘): 위쪽 띠를 한 줄로 줄이고 상황판은 오른쪽에 연다
+  document.documentElement.classList.toggle('short', m && innerHeight < 560 && innerWidth > innerHeight); if (!m) setSheet(false); mobileTab(); requestAnimationFrame(fitMap); }
 // 프레임 지키기: 화면이 버거우면 그리는 해상도를 자동으로 낮췄다가, 여유가 생기면 다시 올린다 (dynScale 0.5~1)
 let dynScale = 1;
 function resize(force) {
@@ -1487,7 +1492,7 @@ if (window.ResizeObserver) new ResizeObserver(resize).observe(vp); window.addEve
 function setTool(t) {
   st.tool = t; document.querySelectorAll('[data-tool]').forEach(b => b.setAttribute('aria-pressed', b.dataset.tool === t ? 'true' : 'false'));
   cv.style.cursor = t === 'select' ? 'pointer' : 'crosshair';
-  $('radius-row').hidden = (t === 'select' || t === 'summon' || t === 'wall' || t === 'beast' || t === 'oracle'); $('beast-row').hidden = t !== 'beast';
+  $('radius-row').hidden = (t === 'select' || t === 'summon' || t === 'wall' || t === 'beast' || t === 'oracle'); $('beast-row').hidden = t !== 'beast'; if (IS_MOBILE) requestAnimationFrame(fitMap);
   const tips = { select: '마을·성·군대를 눌러 살펴봅니다.', summon: '뭍을 누르거나 끌어 사람을 내립니다. 다섯이 모이면 부족이 됩니다.', smite: '범위 안의 사람·마을·군대를 쓸어버립니다.', bless: '범위 안 농사가 1.5배 풍년이 됩니다.', curse: '범위 안에 가뭄이 듭니다.', plague: '범위 안 인구가 철마다 줄어듭니다.', beast: '고른 요괴를 누른 곳에 풉니다. 천벌로 없앨 수 있습니다.', wall: '나라 땅에서 시작해 끌면 성벽이 섭니다.', oracle: '내 나라에 신탁을 내립니다. 다른 나라 고을을 누르면 얻어라, 빈 땅을 누르면 개척하라. ' + Sim.ORACLE_YEARS + '년 안에 이루면 민심이 오릅니다.' };
   showTip(tips[t]);
 }
