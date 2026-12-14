@@ -1,11 +1,11 @@
 {
   "name": "korea-worldbox",
-  "version": "3.4.1",
+  "version": "3.5.0",
   "description": "한반도 월드박스 - 한반도 문명 시뮬레이션 게임",
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
-    "test": "node tests/check.js && node tests/ota.js && node tests/trial.js && node tests/mobile.js"
+    "test": "node tests/check.js && node tests/ota.js && node tests/trial.js && node tests/crisis.js && node tests/mobile.js"
   },
   "engines": {
     "node": ">=18"

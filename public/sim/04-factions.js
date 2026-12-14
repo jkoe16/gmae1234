@@ -182,8 +182,8 @@ function farmPol(f) { return (f && f.rank === 3 && f.pol) ? (f.pol.farm ? 1.08 :
 function capXY(f) { const c = S.sets.get(f.capital) || setsOf(f)[0]; return c ? [c.x, c.y] : [null, null]; }
 function sfx(type, x, y) { if (S.sfx && S.sfx.length < 40) S.sfx.push({ type, x, y }); }
 // 연표에 남길 큰 사건 (건국·멸망·합병·정변·반란·왕위·한강·개척·평화·재난·황당한 죽음)
-const CHRON_K = { trial: 1, oracle: 1, found: 1, end: 1, merge: 1, coup: 1, rebel: 1, succ: 1, han: 1, colony: 1, peace: 1, disaster: 1, absurd: 1, culture: 1 };
-function news(k, head, body, x, y) { head = josa(head); body = josa(body); if (CHRON_K[k]) { const C = S.chron || (S.chron = []); C.push({ yr: S.year, s: S.season, k, head, x, y }); if (C.length > 800) C.splice(0, C.length - 800); } const snd = { war: 'horn', found: 'gong', fall: 'gong', beast: 'roar', god: 'chime', trial: 'chime', coup: 'gong', end: 'gong' }[k]; if (snd) sfx(snd, x, y); S.news.push({ id: ++S.nidc, yr: S.year, s: S.season, k, head, body, x, y }); if (S.news.length > 240) S.news.shift(); }
+const CHRON_K = { crisis: 1, trial: 1, oracle: 1, found: 1, end: 1, merge: 1, coup: 1, rebel: 1, succ: 1, han: 1, colony: 1, peace: 1, disaster: 1, absurd: 1, culture: 1 };
+function news(k, head, body, x, y) { head = josa(head); body = josa(body); if (CHRON_K[k]) { const C = S.chron || (S.chron = []); C.push({ yr: S.year, s: S.season, k, head, x, y }); if (C.length > 800) C.splice(0, C.length - 800); } const snd = { war: 'horn', found: 'gong', fall: 'gong', beast: 'roar', god: 'chime', trial: 'chime', crisis: 'gong', coup: 'gong', end: 'gong' }[k]; if (snd) sfx(snd, x, y); S.news.push({ id: ++S.nidc, yr: S.year, s: S.season, k, head, body, x, y }); if (S.news.length > 240) S.news.shift(); }
 function applyPolicy(f, key, val, by) {
   if (f.rank !== 3 || !f.pol || !POLS[key] || val < 0 || val >= POLS[key].length || f.pol[key] === val) return false;
   f.pol[key] = val; const [x, y] = capXY(f); const txt = POL_NAME[key] + ' ' + POLS[key][val];
@@ -292,7 +292,7 @@ function facStep(f) {
     const before = f.loyalty; f.loyalty = clamp(f.loyalty + dl, 0, 100);
     if (before >= 6 && f.loyalty < 6 && (!f.warnAt || S.year - f.warnAt >= 10)) { f.warnAt = S.year; const [wx, wy] = capXY(f); news('rebel', f.base + ' 왕국, 민심이 바닥으로', f.base + ' 왕국의 민심이 ' + Math.round(f.loyalty) + '까지 떨어졌다. 이대로 0이 되면 왕이 쫓겨나거나 나라가 쪼개질 수 있다.', wx, wy); }
     if (f.loyalty <= 0.5 && (!f.crisisAt || S.year - f.crisisAt >= 25)) loyaltyCrisis(f);
-    else if (f.loyalty < (f.gov === 'clan' ? 35 : 18) && (!f.rebelAt || S.year - f.rebelAt >= 15)) rebellion(f); // (예전엔 반란 뒤 15년 동안 민심이 24 아래로 내려가지 않게 막았다)
+    else if (f.loyalty < (f.gov === 'clan' ? 35 : 18) && (!f.rebelAt || S.year - f.rebelAt >= 15)) { if (!crisisAsk(f, 'rebel', crisisRebelData)) rebellion(f); } // (예전엔 반란 뒤 15년 동안 민심이 24 아래로 내려가지 않게 막았다)
     if (S.season === 0) loyaltyRelief(f);
     if (f.king) { if (f.pop > (f.king.peak || 0)) f.king.peak = f.pop; if (f.n > (f.king.peakN || 0)) f.king.peakN = f.n; }
     if (S.season === 0) { kingYear(f); aiPolicy(f); }
@@ -345,16 +345,12 @@ function kingYear(f) {
   if (rnd() < 1 - Math.pow(1 - ABSURD_P, 4)) { const how = pick(ABSURD_KING); const nm = k.name; kingFall(f, nm + '이(가) ' + how, '황당한 죽음 · ' + how); S.absurd.unshift({ y: S.year, msg: f.base + ' 왕국의 ' + nm + '이(가) ' + how }); const [ax, ay] = capXY(f); news('absurd', f.base + ' 왕국 ' + nm + ', 어이없는 최후', f.base + ' 왕국의 ' + nm + '이(가) ' + how + ' 온 나라가 할 말을 잃었다.', ax, ay); return; } const g = f.gov; const [cx, cy] = capXY(f);
   if (g === 'despot' && f.loyalty < 30 && rnd() < 0.12) { f.gov = 'junta'; crown(f, '무신정변으로 쫓겨남'); f.loyalty = 45; initPol(f); log('장군들이 궁을 에워싸 ' + f.base + ' 왕국의 전제왕정이 무너졌다. 무신정권이 들어섰다.', 'epic'); news('coup', f.base + ' 왕국, 무신정변', '장군들이 궁을 에워싸 전제왕정이 무너졌다. ' + f.king.name + '을(를) 앞세운 무신정권이 들어섰다.', cx, cy); return; }
   if (g === 'junta' && rnd() < (f.loyalty < 50 ? 0.04 : 0.015)) { const old = k.name; crown(f, '정변으로 실각'); loyHit(f, 10); log(f.base + ' 왕국에서 무신정변이 일어나 권신이 바뀌었다.', 'bad'); news('coup', f.base + ' 왕국, 권신 교체', old + ' 세력이 쫓겨나고 ' + f.king.name + '이(가) 실권을 쥐었다.', cx, cy); return; }
-  if (rnd() < Math.max(0, k.age - 45) * 0.012) {
-    const old = k.name;
-    if (rnd() < 0.15) { loyHit(f, 15); crown(f, '노환으로 승하 (뒤이어 왕위 다툼)'); log(f.base + ' 왕국에서 ' + old + '이(가) 죽고 왕위를 다투는 난이 일어났다.', 'bad'); news('succ', f.base + ' 왕국, 왕위 계승 분쟁', old + '이(가) 승하하자 왕위를 다투는 난이 일어났다. 민심이 크게 흔들린다.', cx, cy); }
-    else { crown(f, '노환으로 승하 · 향년 ' + k.age + '세'); log(f.base + ' 왕국의 ' + old + '이(가) 승하하고 ' + f.king.name + '이(가) 즉위했다.', 'info'); news('succ', f.base + ' 왕국, 새 왕 즉위', old + '이(가) 승하하고 ' + f.king.name + '(' + TRAITS[f.king.trait] + ')이(가) 즉위했다.', cx, cy); }
-  }
+  if (rnd() < Math.max(0, k.age - 45) * 0.012) { if (!crisisAsk(f, 'king', { old: k.name, age: k.age })) kingOld(f); } // 노환 죽음은 14-crisis.js kingOld()
 }
 function rebellion(f) {
   f.rebelAt = S.year;
   const sets = setsOf(f).filter(s => !s.capital && !s.castle);
-  if (sets.length < 2) { f.loyalty = 45; return; }
+  if (sets.length < 2) { f.loyalty = 45; return null; }
   const cap = S.sets.get(f.capital) || sets[0];
   sets.sort((a, b) => dist(b, cap) - dist(a, cap));
   const seed = sets[0];
@@ -367,6 +363,7 @@ function rebellion(f) {
   deed(f, setName(seed) + ' 일대 ' + c + '곳의 반란');
   f.war[nf.id] = S.year; nf.war[f.id] = S.year; if (c >= 2 || seed.pop >= 60) news('rebel', f.base + ' 왕국에 반란', setName(seed) + ' 일대 ' + c + '곳이 민심을 잃은 왕조에 맞서 ' + nf.base + ' 세력으로 독립을 선언했다.', seed.x, seed.y);
   S.dirty = true; rebuildByFac();
+  return nf;
 }
 function buildCastle(f, sets) {
   const cap = S.sets.get(f.capital); if (!cap) return;
