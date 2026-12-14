@@ -1,0 +1,16 @@
+name: 화면 엿보기 (임시)
+on:
+  push:
+    branches: [claude/mobile]
+jobs:
+  peek:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 20 }
+      - run: npm install
+      - run: npx playwright install --with-deps chromium
+      - run: node tests/shots.js && cat shots/report.txt
+        env: { SHOTS_LOG: '1', SHOTS: 'phone,land' }
