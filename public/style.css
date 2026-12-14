@@ -528,3 +528,24 @@ html.mobile.short.sheet-open .side::before { display: none; }
 html.mobile.short .modal { align-items: center; padding: 8px; }
 html.mobile.short .mbox { width: min(640px, 100%); max-height: calc(100svh - 16px); border-radius: 16px; padding-bottom: 14px; }
 html.mobile input[type="range"] { height: 28px; }
+
+/* ── v3.5.0 위기 때 신의 선택 ── */
+.crisis .mbox { width: min(520px, 100%); }
+.cr-mark { background: #5a2a2a; color: #f6d6d6; }
+.cr-when { text-align: center; margin: 0 0 2px; }
+.cr-pick { display: grid; gap: 8px; margin: 4px 0 0; }
+.cr-opt { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; text-align: left; padding: 11px 13px; border: 1px solid var(--line); border-radius: 10px; background: var(--soft); color: var(--ink); min-height: 48px; cursor: pointer; }
+.cr-opt b { font-size: 16px; }
+.cr-opt span { font-size: 13px; color: var(--muted); line-height: 1.45; }
+.cr-opt[data-cr="help"] b { color: var(--accent); }
+.cr-opt[data-cr="punish"] b { color: var(--warn); }
+.cr-opt:hover:not([disabled]) { border-color: var(--accent); }
+.cr-opt[disabled] { opacity: .55; cursor: not-allowed; }
+.cr-res { margin: 6px 0 4px; padding: 12px 14px; border-radius: 10px; background: var(--soft); line-height: 1.55; }
+.cr-note { text-align: center; margin: 10px 0 0; }
+html.mobile .crisis { align-items: flex-end; }
+html.mobile .cr-opt { padding: 12px 14px; }
+html.mobile.short .crisis { align-items: center; }
+html.mobile.short .crisis .tres-mark { width: 48px; height: 48px; font-size: 26px; margin: 0 auto 4px; }
+html.mobile.short .cr-pick { grid-template-columns: repeat(3, 1fr); }
+html.mobile.short .cr-opt span { font-size: 12px; }

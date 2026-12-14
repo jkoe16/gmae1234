@@ -1071,7 +1071,7 @@ function loop(now) {
   // 그리기(5~10ms)를 더하면 한 프레임이 16.7ms(60Hz)를 넘겨 화면이 들쭉날쭉 끊겼다. 화면은 한 프레임 전 상태를 그리지만 눈으로는 차이가 없다.
   frame(now); const f1 = performance.now(); PERF.cur.frame = f1 - lt0;
   drainSfx();
-  uiAcc += dtReal; if (uiAcc > 0.4) { uiAcc = 0; updatePanel(); updateMy(); updateTrial(); if (++achAcc >= 5) { achAcc = 0; checkAch(); } PERF.cur.panel = performance.now() - f1; }
+  uiAcc += dtReal; if (uiAcc > 0.4) { uiAcc = 0; updatePanel(); updateMy(); updateTrial(); updateCrisis(); if (++achAcc >= 5) { achAcc = 0; checkAch(); } PERF.cur.panel = performance.now() - f1; }
   // 고정 걸음: 같은 속도라면 화면 프레임과 상관없이 늘 같은 크기로 시간을 나눠 돌린다 (씨앗 재현용)
   // 한 프레임에 시뮬레이션이 쓸 수 있는 시간을 정해 둔다. 세계가 커져 계산이 밀리면, 화면을 멈춰 가며 따라잡지 않고
   // 밀린 시간을 버린다 (그만큼 실제 배속이 조금 느려지는 대신 화면이 끊기지 않는다). 걸음 크기는 그대로라 같은 씨앗의 결과는 같다.
@@ -1094,7 +1094,7 @@ function loop(now) {
 }
 
 // ---------- panel ----------
-const NTAG = { war: '전쟁', peace: '평화협정', policy: '정책 발표', found: '건국', coup: '정변', succ: '왕위', rebel: '반란', fall: '함락', merge: '합병', end: '멸망', disaster: '재난', good: '풍년', god: '신의 뜻', wall: '축성', siege: '포위', beast: '요괴', han: '한강', naval: '해군', absurd: '황당', culture: '문화', talent: '인재', bandit: '도적', op: '작전', colony: '개척', oracle: '신탁', trial: '신의 시험' };
+const NTAG = { war: '전쟁', peace: '평화협정', policy: '정책 발표', found: '건국', coup: '정변', succ: '왕위', rebel: '반란', fall: '함락', merge: '합병', end: '멸망', disaster: '재난', good: '풍년', god: '신의 뜻', wall: '축성', siege: '포위', beast: '요괴', han: '한강', naval: '해군', absurd: '황당', culture: '문화', talent: '인재', bandit: '도적', op: '작전', colony: '개척', oracle: '신탁', trial: '신의 시험', crisis: '위기' };
 const TRAIT_TX = { brave: '용맹한 왕이라 군대가 강하다.', kind: '인자해서 민심이 두텁다.', wise: '현명해서 농사가 더 잘된다.', greedy: '탐욕스러워 세금을 더 거두고 민심이 흔들린다.', cunning: '교활해서 전쟁을 즐긴다.' };
 function focusAt(x, y) { if (x == null) return; view.s = Math.max(view.s, view.fit * 3 * ZS); view.x = view.cw / 2 - x * K * view.s; view.y = view.ch / 2 - y * K * view.s; clampView(); }
 function newsCard(n) {
@@ -1534,7 +1534,7 @@ document.querySelectorAll('#mtabs [data-mt]').forEach(b => b.addEventListener('c
 $('sheet-x').addEventListener('click', () => setSheet(false));
 $('log').addEventListener('click', e => { const li = e.target.closest('[data-nid]'); if (!li) return; const n = Sim.S.news.find(x => x.id === +li.dataset.nid); if (n) focusAt(n.x, n.y); });
 function readSeed() { const v = String($('seed').value || '').trim(); if (/^\d+$/.test(v)) return Number(v) % 1000000000; let h = 0; for (const ch of v) h = (Math.imul(h, 31) + ch.charCodeAt(0)) >>> 0; return v ? h % 1000000000 : Math.floor(Math.random() * 1000000000); }
-function newWorld(preset, trial) { st.sel = null; const ws = readSeed(); trialSeen = 0; $('seed').value = ws; simAcc = 0; Sim.init(st.seed, preset, ws); st.preset = preset; try { history.replaceState(null, '', '#seed=' + ws + (preset === 'empty' ? '&empty' : '')); } catch (e) {} terrVerDrawn = -1; logSeqShown = -1; newsShown = 0; logKey = ''; $('news').innerHTML = ''; if (trial) startTrialUI(trial); updatePanel(); updateMy(); updateTrial(); }
+function newWorld(preset, trial) { st.sel = null; const ws = readSeed(); trialSeen = 0; $('seed').value = ws; simAcc = 0; Sim.init(st.seed, preset, ws); st.preset = preset; try { history.replaceState(null, '', '#seed=' + ws + (preset === 'empty' ? '&empty' : '')); } catch (e) {} terrVerDrawn = -1; logSeqShown = -1; newsShown = 0; logKey = ''; $('news').innerHTML = ''; if (trial) startTrialUI(trial); updatePanel(); updateMy(); updateTrial(); crisisHide(); updateCrisis(); }
 $('new-tribes').addEventListener('click', () => newWorld('tribes'));
 $('new-empty').addEventListener('click', () => { newWorld('empty'); setTool('summon'); });
 window.addEventListener('keydown', e => { if (e.target.tagName === 'INPUT') return; if (e.code === 'Space') { e.preventDefault(); const b = document.querySelector('[data-speed="' + (st.speed === 0 ? 1 : 0) + '"]'); b.click(); } });
@@ -1569,7 +1569,7 @@ async function saveTo(slot, quiet) {
 function afterLoad() {
   st.sel = null; simAcc = 0; const m = worldMeta(); st.preset = m.preset; $('seed').value = m.seed;
   try { history.replaceState(null, '', '#seed=' + m.seed + (m.preset === 'empty' ? '&empty' : '')); } catch (e) {}
-  terrVerDrawn = -1; logSeqShown = -1; newsShown = 0; logKey = ''; $('news').innerHTML = ''; bgKey = ''; stKeyV = ''; updatePanel(); updateMy(); updateTrial();
+  terrVerDrawn = -1; logSeqShown = -1; newsShown = 0; logKey = ''; $('news').innerHTML = ''; bgKey = ''; stKeyV = ''; updatePanel(); updateMy(); updateTrial(); crisisHide(); updateCrisis();
 }
 async function loadRec(rec, label) {
   try { const o = await KWSave.unpack(rec); Sim.importState(o); if (rec.meta && rec.meta.preset) st.preset = rec.meta.preset; afterLoad(); toast((label ? label + '을(를) ' : '세계를 ') + '불러왔습니다. 태초 ' + Sim.S.year + '년 ' + SEASONS[Sim.S.season]); return true; }
@@ -1732,6 +1732,47 @@ function showTrialResult(tr) {
 function closeTrialRes() { $('trialres').hidden = true; if (trialHeldSpeed && st.speed === 0) showSpeed(trialHeldSpeed); trialHeldSpeed = 0; }
 $('tres-ok').addEventListener('click', closeTrialRes);
 $('tres-again').addEventListener('click', () => { const k = $('tres-again').dataset.kind; $('trialres').hidden = true; $('seed').value = Math.floor(Math.random() * 1000000000); newWorld('tribes', k); if (trialHeldSpeed) showSpeed(trialHeldSpeed); trialHeldSpeed = 0; });
+// ---------- 위기 때 신의 선택 ----------
+// 위기는 세계(Sim.S.crisis)에 들고, 저장하면 함께 남는다. 여기서는 묻는 카드와 답한 뒤의 결과만 맡는다.
+let crisisShown = 0, crisisHeldSpeed = 0, crisisOn = true;
+try { crisisOn = localStorage.getItem('kwb-crisis') !== '0'; } catch (e) {}
+Sim.setCrisisOn(crisisOn);
+const CR_SEASON = ['봄', '여름', '가을', '겨울'];
+function updateCrisis() {
+  const S = Sim.S; if (!S) return; const c = S.crisis;
+  if (!c) { if (!$('crisis').hidden && !$('cr-done').hidden) return; if (!$('crisis').hidden) crisisHide(); return; }
+  if (crisisShown === c.id && !$('crisis').hidden) { crisisHelpBtn(); return; }
+  if (crisisShown === c.id) return;
+  crisisShown = c.id; showCrisis(c);
+}
+function crisisHelpBtn() {
+  const b = document.querySelector('#cr-pick [data-cr="help"]'), left = Sim.crisisHelpLeft();
+  b.disabled = left > 0; $('cr-help').textContent = left > 0 ? '신의 도움은 ' + left + '년 뒤에 다시 쓸 수 있습니다. (' + Sim.CRISIS_HELP_CD + '년에 한 번)' : Sim.CRISIS_KINDS[Sim.S.crisis ? Sim.S.crisis.kind : 'rebel'].help;
+}
+function showCrisis(c) {
+  const K = Sim.CRISIS_KINDS[c.kind];
+  $('cr-mark').textContent = K.icon; $('cr-title').textContent = (c.fname ? c.fname + ' · ' : '') + K.name + ' 위기';
+  $('cr-when').textContent = '태초 ' + c.y + '년 ' + CR_SEASON[c.s] + ' · 내 나라';
+  $('cr-text').textContent = Sim.crisisText(c) + ' 신은 어떻게 하시겠습니까?';
+  $('cr-punish').textContent = K.punish; $('cr-watch').textContent = K.watch; crisisHelpBtn();
+  $('cr-pick').hidden = false; $('cr-done').hidden = true; $('cr-note').hidden = false;
+  if (!crisisHeldSpeed) crisisHeldSpeed = st.speed; if (st.speed) showSpeed(0);
+  $('crisis').hidden = false;
+  const first = document.querySelector('#cr-pick .cr-opt:not([disabled])'); if (first) first.focus();
+  if (c.x != null) focusAt(c.x, c.yy);
+}
+function crisisHide() { $('crisis').hidden = true; crisisShown = 0; if (crisisHeldSpeed && st.speed === 0) showSpeed(crisisHeldSpeed); crisisHeldSpeed = 0; }
+$('cr-pick').addEventListener('click', e => {
+  const b = e.target.closest('[data-cr]'); if (!b || b.disabled) return;
+  const r = Sim.crisisAnswer(b.dataset.cr); if (r.err) { toast(r.err); crisisHelpBtn(); return; }
+  $('cr-res').textContent = r.msg; $('cr-pick').hidden = true; $('cr-note').hidden = true; $('cr-done').hidden = false; $('cr-ok').focus();
+  try { const G = JSON.parse(localStorage.getItem('kwb-crisis-rec') || '{}'); G[r.choice] = (G[r.choice] || 0) + 1; localStorage.setItem('kwb-crisis-rec', JSON.stringify(G)); } catch (e) {}
+  updatePanel(); updateMy(); checkAch();
+});
+$('cr-ok').addEventListener('click', () => { crisisHide(); updateCrisis(); });
+$('crisison').checked = crisisOn;
+$('crisison').addEventListener('change', () => { crisisOn = $('crisison').checked; try { localStorage.setItem('kwb-crisis', crisisOn ? '1' : '0'); } catch (e) {} Sim.setCrisisOn(crisisOn); if (!crisisOn) { crisisHide(); crisisShown = 0; } toast(crisisOn ? '내 나라에 위기가 닥치면 신에게 묻습니다.' : '위기 카드를 껐습니다. 세계는 스스로 흘러갑니다.'); });
+function crisisRec() { let G = {}; try { G = JSON.parse(localStorage.getItem('kwb-crisis-rec') || '{}') || {}; } catch (e) {} return G; }
 // 신탁의 목표에는 금빛 점선 고리와 神 글자가 뜬다
 function drawOracle(t) {
   const S = Sim.S, O = S.oracle; if (!O || S.myFid !== O.fid) return;
@@ -1818,6 +1859,8 @@ const ACH = [
   ['trial_unify', '반도의 주인', '반도 통일 시험을 이루었다', () => trialGot().has('unify')],
   ['trial_hold', '끝까지 지킨 신', '기울어 가는 나라를 50년 지켜 냈다', () => trialGot().has('hold')],
   ['trial_kings', '열 왕의 시대', '요괴 없이 왕국 열 나라를 세웠다', () => trialGot().has('kings')],
+  ['crisis1', '신의 응답', '내 나라의 위기에 처음으로 답했다', () => { const G = crisisRec(); return (G.help || 0) + (G.punish || 0) + (G.watch || 0) > 0; }],
+  ['crisis_all', '세 갈래 길', '위기에 돕기·벌하기·두고 보기를 모두 골라 보았다', () => { const G = crisisRec(); return G.help > 0 && G.punish > 0 && G.watch > 0; }],
   ['saved', '역사를 기록하다', '세계를 직접 저장했다', () => achSaved],
   ['installed', '내 손 안의 세계', '앱으로 설치해서 열었다', () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true || !!window.Capacitor]
 ];

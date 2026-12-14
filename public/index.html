@@ -1,4 +1,4 @@
-<!doctype html><html><head><meta charset=utf8><script src="ota-boot.js" data-v="3.4.1"></script><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style><script>/* 설치 창 신호는 일찍 올 수 있어 게임이 다 뜨기 전에 미리 받아 둔다 */window.addEventListener('beforeinstallprompt',function(e){e.preventDefault();window.__bip=e;});</script>
+<!doctype html><html><head><meta charset=utf8><script src="ota-boot.js" data-v="3.5.0"></script><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style><script>/* 설치 창 신호는 일찍 올 수 있어 게임이 다 뜨기 전에 미리 받아 둔다 */window.addEventListener('beforeinstallprompt',function(e){e.preventDefault();window.__bip=e;});</script>
 </head><body>
 <title>한반도 월드박스</title>
 <meta name="claude:viewport-fit-sides" content="cover">
@@ -92,6 +92,8 @@
   <div class="vrow"><label for="v-bgm">배경음악</label><input type="range" id="v-bgm" min="0" max="100"><span id="v-bgm-v"></span></div>
   <div class="vrow"><label for="v-sfx">효과음</label><input type="range" id="v-sfx" min="0" max="100"><span id="v-sfx-v"></span></div>
   <p class="muted small" style="margin:6px 0 0">국악풍 음악이 평화·전쟁에 따라 바뀝니다. 화면을 한 번 누르면 소리가 납니다.</p>
+  <h4>신의 선택</h4>
+  <label class="autorow" for="crisison"><input type="checkbox" id="crisison"> 내 나라에 반란·왕의 죽음·대기근이 닥치면 묻기</label>
   <div class="mfoot"><button type="button" id="set-reset">기본값으로</button><button type="button" id="set-done" class="primary">닫기</button></div>
 </div></div>
 <div class="modal" id="saves" hidden><div class="mbox" role="dialog" aria-modal="true" aria-labelledby="saves-title">
@@ -131,6 +133,19 @@
   <dl class="kv" id="tres-kv"></dl>
   <div class="mfoot"><button type="button" id="tres-again">새 세계에서 다시 도전</button><button type="button" id="tres-ok" class="primary">이 세계 계속 보기</button></div>
 </div></div>
+<div class="modal crisis" id="crisis" hidden><div class="mbox" role="dialog" aria-modal="true" aria-labelledby="cr-title" aria-describedby="cr-text">
+  <div class="tres-mark cr-mark" id="cr-mark" aria-hidden="true">危</div>
+  <p class="cr-when muted small" id="cr-when"></p>
+  <h2 id="cr-title" class="tres-h"></h2>
+  <p id="cr-text" class="tres-why"></p>
+  <div class="cr-pick" id="cr-pick">
+    <button type="button" class="cr-opt" data-cr="help"><b>돕기</b><span id="cr-help"></span></button>
+    <button type="button" class="cr-opt" data-cr="punish"><b>벌하기</b><span id="cr-punish"></span></button>
+    <button type="button" class="cr-opt" data-cr="watch"><b>두고 보기</b><span id="cr-watch"></span></button>
+  </div>
+  <div class="cr-done" id="cr-done" hidden><p id="cr-res" class="cr-res"></p><div class="mfoot"><button type="button" id="cr-ok" class="primary">이 세계 계속 보기</button></div></div>
+  <p class="muted small cr-note" id="cr-note">고르는 동안 시간이 멈춥니다. 위기 카드는 설정에서 끌 수 있습니다.</p>
+</div></div>
 <div class="modal" id="kings" hidden><div class="mbox" role="dialog" aria-modal="true" aria-labelledby="kings-title">
   <div class="mhead"><h2 id="kings-title">왕조 연대기</h2><button type="button" class="x" id="close-kings" aria-label="닫기">×</button></div>
   <div id="kings-body"></div>
@@ -148,6 +163,7 @@
 <script src="sim/11-beasts.js"></script>
 <script src="sim/12-main.js"></script>
 <script src="sim/13-trial.js"></script>
+<script src="sim/14-crisis.js"></script>
 <script src="save.js"></script>
 <script src="ui.js"></script>
 <script src="ota.js"></script>

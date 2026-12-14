@@ -72,7 +72,7 @@ function econ(s) {
     let def = -s.food; s.food = 0;
     const sl = Math.min(s.live, def / 3); s.live -= sl; def -= sl * 3;
     if (def > 0) {
-      const deaths = Math.min(s.pop * 0.3, def * 0.9) * (ft(f, 'hardy') ? 0.6 : 1); s.pop -= deaths; s.starve = 3;
+      const deaths = Math.min(s.pop * 0.3, def * 0.9) * (ft(f, 'hardy') ? 0.6 : 1); s.pop -= deaths; s.starve = 3; if (s.fid === S.myFid && S.myFid != null) S.famD = (S.famD || 0) + deaths; // 대기근 위기 카드용
       if (deaths > Math.max(3, s.pop * 0.08) && S.season !== (s.lastFamine || -1) + 0) { if (!s.famLog || S.year - s.famLog >= 2) { log(setName(s) + '에 기근이 들어 ' + Math.round(deaths) + '명이 굶어 죽었다.', 'bad'); s.famLog = S.year; } }
     }
   }

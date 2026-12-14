@@ -70,6 +70,7 @@ const SEASON_PHASES = [
   }
   if (S.oracle) oracleSeason();
   if (S.trial) trialSeason();
+  if (S.crisis || S.myFid != null) crisisSeason();
   if (S.season === 0 && S.year % 2 === 0) takeSnap();
   if (S.season === 0) { let tp = 0, gdp = 0; for (const s of S.sets.values()) { tp += s.pop; gdp += s.gdp; } S.hist.push({ y: S.year, pop: tp + S.humans.length, f: S.facs.size, gdp }); if (S.hist.length > 160) S.hist.shift(); }
   S.ver++;
