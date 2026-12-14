@@ -29,7 +29,8 @@ const ok = (cond, msg) => { console.log((cond ? '  ✓ ' : '  ✗ ') + msg); if 
     };
     // 내 나라 정하기: 세력 목록에서 도적이 아닌 가장 큰 나라를 눌러 ☆ 단추를 누른다
     const pickMy = async p => {
-      const id = await p.evaluate(() => { const b = [...document.querySelectorAll('#fac-list [data-fid]')].find(x => { const f = Sim.S.facs.get(+x.dataset.fid); return f && !f.bandit; }); return b ? +b.dataset.fid : null; });
+      // 반란이 나려면 도성 말고 고을이 둘 넘게 있어야 하므로 고을이 가장 많은 나라를 고른다
+      const id = await p.evaluate(() => { let best = null, bn = -1; for (const x of document.querySelectorAll('#fac-list [data-fid]')) { const f = Sim.S.facs.get(+x.dataset.fid); if (!f || f.bandit) continue; const n = (Sim.S.byFac.get(f.id) || []).filter(s => !s.capital && !s.castle).length; if (n > bn) { bn = n; best = f.id; } } return best; });
       await p.evaluate(id => document.querySelector('#fac-list [data-fid="' + id + '"]').click(), id);
       await p.waitForTimeout(200);
       await p.evaluate(() => document.querySelector('#sel-body [data-my]').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })));
@@ -37,16 +38,18 @@ const ok = (cond, msg) => { console.log((cond ? '  ✓ ' : '  ✗ ') + msg); if 
       return p.evaluate(() => Sim.S.myFid);
     };
     // 위기를 일부러 부른다 (세계 쪽 함수는 전역에 있다)
-    const poke = (p, kind) => p.evaluate(kind => { const f = Sim.S.facs.get(Sim.S.myFid); const d = kind === 'rebel' ? crisisRebelData : kind === 'king' ? { old: f.king ? f.king.name : '늙은 왕', age: 71 } : { dead: 120, res: 0.4 }; return crisisAsk(f, kind, d); }, kind);
+    const poke = (p, kind) => p.evaluate(kind => { if (Sim.S.crisis) Sim.crisisAnswer('watch', true); const f = Sim.S.facs.get(Sim.S.myFid); const d = kind === 'rebel' ? crisisRebelData : kind === 'king' ? { old: f.king ? f.king.name : '늙은 왕', age: 71 } : { dead: 120, res: 0.4 }; return crisisAsk(f, kind, d); }, kind);
     const wait = (p, ms) => p.evaluate(ms => new Promise(r => setTimeout(r, ms)), ms || 900);
     const state = p => p.evaluate(() => ({ c: Sim.S.crisis && Sim.S.crisis.kind, modal: !document.getElementById('crisis').hidden, pick: !document.getElementById('cr-pick').hidden, done: !document.getElementById('cr-done').hidden, title: document.getElementById('cr-title').textContent, text: document.getElementById('cr-text').textContent, res: document.getElementById('cr-res').textContent, speed: document.querySelector('[data-speed][aria-pressed="true"]').dataset.speed, help: document.querySelector('#cr-pick [data-cr="help"]').disabled, helpTx: document.getElementById('cr-help').textContent }));
 
     const ctx = await browser.newContext({ viewport: { width: 1280, height: 720 } });
     const p = await open(ctx, '#seed=4242');
-    await p.evaluate(() => { for (let i = 0; i < 60 * 4; i++) Sim.update(1 / 15); for (let k = 0; k < 2000 && Sim.S.year < 40; k++) Sim.update(1 / 15); });
-    await p.click('[data-speed="1"]');
+    await p.click('[data-speed="0"]');
+    await p.evaluate(() => { const big = () => { for (const f of Sim.S.facs.values()) if (!f.bandit && (Sim.S.byFac.get(f.id) || []).length >= 6) return true; return false; }; for (let k = 0; k < 20000 && (Sim.S.year < 40 || !big()); k++) Sim.update(1 / 15); });
+    await wait(p, 600);
     const my = await pickMy(p);
-    ok(my != null, '내 나라를 정함 (' + my + ')');
+    ok(my != null && await p.evaluate(() => (Sim.S.byFac.get(Sim.S.myFid) || []).filter(s => !s.capital && !s.castle).length >= 2), '내 나라를 정함 (' + my + ', 태초 ' + await p.evaluate(() => Sim.S.year) + '년)');
+    await p.click('[data-speed="1"]');
 
     console.log('1. 반란');
     const nf0 = await p.evaluate(() => Sim.S.facs.size);
