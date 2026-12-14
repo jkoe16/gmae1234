@@ -59,9 +59,10 @@ const ok = (cond, msg) => { console.log((cond ? '  ✓ ' : '  ✗ ') + msg); if 
     const s2 = await p.evaluate(() => ({ phase: Sim.S.trial.phase, my: Sim.S.myFid, txt: document.getElementById('trialchip').textContent }));
     ok(s2.phase === 'pick' && s2.my == null, '내 나라가 없으면 고를 때까지 기다림: ' + s2.txt);
     // 세력 목록에서 첫 나라를 골라 ☆ 내 나라로
-    await p.evaluate(() => { const b = document.querySelector('#fac-list [data-fid]'); b.click(); });
+    const pickId = await p.evaluate(() => { const f = [...Sim.S.facs.values()].find(o => !o.bandit && [...Sim.S.sets.values()].some(s => s.fid === o.id)); return f.id; });
+    await p.evaluate(id => document.querySelector('#fac-list [data-fid="' + id + '"]').click(), pickId);
     await p.waitForTimeout(200);
-    await p.evaluate(() => document.querySelector('.mybtn').click());
+    await p.click('#sel-body [data-my]');
     await p.waitForTimeout(200);
     const s3 = await p.evaluate(() => ({ phase: Sim.S.trial.phase, fid: Sim.S.trial.fid, my: Sim.S.myFid, txt: document.getElementById('trialchip').textContent }));
     ok(s3.phase === 'on' && s3.fid === s3.my && s3.fid != null, '내 나라를 고르자 시험이 시작됨: ' + s3.txt);
@@ -69,7 +70,7 @@ const ok = (cond, msg) => { console.log((cond ? '  ✓ ' : '  ✗ ') + msg); if 
     const other = await p.evaluate(fid => { const f = [...Sim.S.facs.values()].find(o => !o.bandit && o.id !== fid); return f && f.id; }, s3.fid);
     await p.evaluate(id => { const b = document.querySelector('#fac-list [data-fid="' + id + '"]'); if (b) b.click(); }, other);
     await p.waitForTimeout(200);
-    await p.evaluate(() => { const b = document.querySelector('.mybtn'); if (b) b.click(); });
+    await p.click('#sel-body [data-my]');
     ok(await p.evaluate(fid => Sim.S.myFid === fid, s3.fid), '시험 중에는 내 나라가 바뀌지 않음');
 
     console.log('5. 저장 → 불러오기');
