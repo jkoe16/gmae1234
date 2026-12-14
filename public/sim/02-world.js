@@ -7,15 +7,23 @@ const idx = (x, y) => y * W + x;
 const inb = (x, y) => x >= 0 && y >= 0 && x < W && y < H;
 function walkAt(x, y) { const cx = Math.floor(x), cy = Math.floor(y); return inb(cx, cy) && T.walk[cy * W + cx] === 1; }
 const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
-// 조사 고르기: 글 속 '을(를)·이(가)·은(는)·와(과)·(으)로'를 바로 앞 글자의 받침에 맞춰 하나로 바꾼다 ("패루을(를)" → "패루를").
-// 앞 글자가 한글이 아니면(숫자·괄호 따위) 그대로 둔다. 무작위 수를 쓰지 않으므로 세계의 흐름에는 아무 영향이 없다.
-const JOSA_RE = /([\uAC00-\uD7A3])(을\(를\)|이\(가\)|은\(는\)|와\(과\)|\(으\)로)/g;
+// 조사 고르기: 글 속 '을(를)·이(가)·은(는)·와(과)/과(와)·(으)로'를 바로 앞 글자의 받침에 맞춰 하나로 바꾼다 ("패루을(를)" → "패루를").
+// 이름 뒤에 괄호 말이 붙어 있으면("성왕(용맹)이(가)") 괄호 앞 글자를 본다. 앞 글자가 한글도 숫자도 아니면 그대로 둔다. 무작위 수를 쓰지 않으므로 세계의 흐름에는 아무 영향이 없다.
+const JOSA_RE = /(\d+|[\uAC00-\uD7A3])(\([^()]*\))?(을\(를\)|이\(가\)|은\(는\)|와\(과\)|과\(와\)|\(으\)로)/g;
+// 숫자는 읽는 소리로 본다 ("관문성 2" → 이 → "관문성 2를", "10" → 십). 0으로 끝나면 십·백·천·만 자리로 읽는다.
+function josaRead(w) {
+  if (!/^\d/.test(w)) return w;
+  const z = w.match(/0*$/)[0].length;
+  if (z >= w.length) return '영';
+  if (z > 0) return '십백천만만만만'[Math.min(z, 7) - 1];
+  return '영일이삼사오육칠팔구'[+w[w.length - 1]];
+}
 function josa(t) {
   if (typeof t !== 'string' || t.indexOf('(') < 0) return t;
-  return t.replace(JOSA_RE, (m, ch, p) => {
-    const jong = (ch.charCodeAt(0) - 0xAC00) % 28, has = jong > 0;
-    const pick = p === '을(를)' ? (has ? '을' : '를') : p === '이(가)' ? (has ? '이' : '가') : p === '은(는)' ? (has ? '은' : '는') : p === '와(과)' ? (has ? '과' : '와') : (has && jong !== 8 ? '으로' : '로');
-    return ch + pick;
+  return t.replace(JOSA_RE, (m, ch, par, p) => {
+    const rd = josaRead(ch), jong = (rd.charCodeAt(0) - 0xAC00) % 28, has = jong > 0;
+    const pick = p === '을(를)' ? (has ? '을' : '를') : p === '이(가)' ? (has ? '이' : '가') : p === '은(는)' ? (has ? '은' : '는') : (p === '와(과)' || p === '과(와)') ? (has ? '과' : '와') : (has && jong !== 8 ? '으로' : '로');
+    return ch + (par || '') + pick;
   });
 }
 function log(msg, kind) { msg = josa(msg); S.log.unshift({ y: S.year, s: S.season, msg, kind: kind || '' }); if (S.log.length > 100) S.log.pop(); S.logSeq++; }
