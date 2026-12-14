@@ -1066,7 +1066,7 @@ function loop(now) {
   // 그리기(5~10ms)를 더하면 한 프레임이 16.7ms(60Hz)를 넘겨 화면이 들쭉날쭉 끊겼다. 화면은 한 프레임 전 상태를 그리지만 눈으로는 차이가 없다.
   frame(now); const f1 = performance.now(); PERF.cur.frame = f1 - lt0;
   drainSfx();
-  uiAcc += dtReal; if (uiAcc > 0.4) { uiAcc = 0; updatePanel(); updateMy(); if (++achAcc >= 5) { achAcc = 0; checkAch(); } PERF.cur.panel = performance.now() - f1; }
+  uiAcc += dtReal; if (uiAcc > 0.4) { uiAcc = 0; updatePanel(); updateMy(); updateTrial(); if (++achAcc >= 5) { achAcc = 0; checkAch(); } PERF.cur.panel = performance.now() - f1; }
   // 고정 걸음: 같은 속도라면 화면 프레임과 상관없이 늘 같은 크기로 시간을 나눠 돌린다 (씨앗 재현용)
   // 한 프레임에 시뮬레이션이 쓸 수 있는 시간을 정해 둔다. 세계가 커져 계산이 밀리면, 화면을 멈춰 가며 따라잡지 않고
   // 밀린 시간을 버린다 (그만큼 실제 배속이 조금 느려지는 대신 화면이 끊기지 않는다). 걸음 크기는 그대로라 같은 씨앗의 결과는 같다.
@@ -1089,7 +1089,7 @@ function loop(now) {
 }
 
 // ---------- panel ----------
-const NTAG = { war: '전쟁', peace: '평화협정', policy: '정책 발표', found: '건국', coup: '정변', succ: '왕위', rebel: '반란', fall: '함락', merge: '합병', end: '멸망', disaster: '재난', good: '풍년', god: '신의 뜻', wall: '축성', siege: '포위', beast: '요괴', han: '한강', naval: '해군', absurd: '황당', culture: '문화', talent: '인재', bandit: '도적', op: '작전', colony: '개척', oracle: '신탁' };
+const NTAG = { war: '전쟁', peace: '평화협정', policy: '정책 발표', found: '건국', coup: '정변', succ: '왕위', rebel: '반란', fall: '함락', merge: '합병', end: '멸망', disaster: '재난', good: '풍년', god: '신의 뜻', wall: '축성', siege: '포위', beast: '요괴', han: '한강', naval: '해군', absurd: '황당', culture: '문화', talent: '인재', bandit: '도적', op: '작전', colony: '개척', oracle: '신탁', trial: '신의 시험' };
 const TRAIT_TX = { brave: '용맹한 왕이라 군대가 강하다.', kind: '인자해서 민심이 두텁다.', wise: '현명해서 농사가 더 잘된다.', greedy: '탐욕스러워 세금을 더 거두고 민심이 흔들린다.', cunning: '교활해서 전쟁을 즐긴다.' };
 function focusAt(x, y) { if (x == null) return; view.s = Math.max(view.s, view.fit * 3 * ZS); view.x = view.cw / 2 - x * K * view.s; view.y = view.ch / 2 - y * K * view.s; clampView(); }
 function newsCard(n) {
@@ -1529,7 +1529,7 @@ document.querySelectorAll('#mtabs [data-mt]').forEach(b => b.addEventListener('c
 $('sheet-x').addEventListener('click', () => setSheet(false));
 $('log').addEventListener('click', e => { const li = e.target.closest('[data-nid]'); if (!li) return; const n = Sim.S.news.find(x => x.id === +li.dataset.nid); if (n) focusAt(n.x, n.y); });
 function readSeed() { const v = String($('seed').value || '').trim(); if (/^\d+$/.test(v)) return Number(v) % 1000000000; let h = 0; for (const ch of v) h = (Math.imul(h, 31) + ch.charCodeAt(0)) >>> 0; return v ? h % 1000000000 : Math.floor(Math.random() * 1000000000); }
-function newWorld(preset) { st.sel = null; const ws = readSeed(); $('seed').value = ws; simAcc = 0; Sim.init(st.seed, preset, ws); st.preset = preset; try { history.replaceState(null, '', '#seed=' + ws + (preset === 'empty' ? '&empty' : '')); } catch (e) {} terrVerDrawn = -1; logSeqShown = -1; newsShown = 0; logKey = ''; $('news').innerHTML = ''; updatePanel(); }
+function newWorld(preset, trial) { st.sel = null; const ws = readSeed(); trialSeen = 0; $('seed').value = ws; simAcc = 0; Sim.init(st.seed, preset, ws); st.preset = preset; try { history.replaceState(null, '', '#seed=' + ws + (preset === 'empty' ? '&empty' : '')); } catch (e) {} terrVerDrawn = -1; logSeqShown = -1; newsShown = 0; logKey = ''; $('news').innerHTML = ''; if (trial) startTrialUI(trial); updatePanel(); updateMy(); updateTrial(); }
 $('new-tribes').addEventListener('click', () => newWorld('tribes'));
 $('new-empty').addEventListener('click', () => { newWorld('empty'); setTool('summon'); });
 window.addEventListener('keydown', e => { if (e.target.tagName === 'INPUT') return; if (e.code === 'Space') { e.preventDefault(); const b = document.querySelector('[data-speed="' + (st.speed === 0 ? 1 : 0) + '"]'); b.click(); } });
@@ -1564,7 +1564,7 @@ async function saveTo(slot, quiet) {
 function afterLoad() {
   st.sel = null; simAcc = 0; const m = worldMeta(); st.preset = m.preset; $('seed').value = m.seed;
   try { history.replaceState(null, '', '#seed=' + m.seed + (m.preset === 'empty' ? '&empty' : '')); } catch (e) {}
-  terrVerDrawn = -1; logSeqShown = -1; newsShown = 0; logKey = ''; $('news').innerHTML = ''; bgKey = ''; stKeyV = ''; updatePanel(); updateMy();
+  terrVerDrawn = -1; logSeqShown = -1; newsShown = 0; logKey = ''; $('news').innerHTML = ''; bgKey = ''; stKeyV = ''; updatePanel(); updateMy(); updateTrial();
 }
 async function loadRec(rec, label) {
   try { const o = await KWSave.unpack(rec); Sim.importState(o); if (rec.meta && rec.meta.preset) st.preset = rec.meta.preset; afterLoad(); toast((label ? label + '을(를) ' : '세계를 ') + '불러왔습니다. 태초 ' + Sim.S.year + '년 ' + SEASONS[Sim.S.season]); return true; }
@@ -1591,7 +1591,7 @@ $('open-save').addEventListener('click', openSaves);
 document.addEventListener('pointerdown', e => { if (document.documentElement.classList.contains('newbar-open') && !e.target.closest('#newpop, #new-toggle')) { document.documentElement.classList.remove('newbar-open'); $('new-toggle').setAttribute('aria-expanded', 'false'); requestAnimationFrame(fitMap); } });
 $('new-toggle').addEventListener('click', () => { const on = document.documentElement.classList.toggle('newbar-open'); $('new-toggle').setAttribute('aria-expanded', on ? 'true' : 'false'); requestAnimationFrame(fitMap); });
 // 새 세계를 연 뒤에는 휴대폰에서 메뉴를 다시 접는다
-['new-tribes', 'new-empty'].forEach(id => $(id).addEventListener('click', () => { document.documentElement.classList.remove('newbar-open'); requestAnimationFrame(fitMap); $('new-toggle').setAttribute('aria-expanded', 'false'); }));
+['new-tribes', 'new-empty', 'open-trial'].forEach(id => $(id).addEventListener('click', () => { document.documentElement.classList.remove('newbar-open'); requestAnimationFrame(fitMap); $('new-toggle').setAttribute('aria-expanded', 'false'); }));
 $('close-saves').addEventListener('click', closeSaves);
 $('saves').addEventListener('click', async e => {
   if (e.target === $('saves')) { closeSaves(); return; }
@@ -1630,10 +1630,14 @@ window.KWB = { saveTo, loadFrom, loadRec, renderSlots };
 // 나라 하나를 '내 나라'로 정하면 지도 아래에 늘 보이고, 도성에 금빛 고리가 뜬다. 저장한 세계에도 함께 남는다.
 function myFac() { const S = Sim.S; return S && S.myFid != null ? S.facs.get(S.myFid) : null; }
 function setMy(fid) {
-  const S = Sim.S; if (S.oracle) Sim.clearOracle(true); // 신탁은 그 나라에 내린 것이라 내 나라를 바꾸면 거둔다
+  const S = Sim.S, tr = S.trial;
+  if (tr && !tr.res && tr.fid != null && S.facs.has(tr.fid) && fid !== tr.fid) { toast('신의 시험을 치르는 동안에는 내 나라를 바꿀 수 없습니다. 그만두려면 시험 창에서 그만두기를 누르세요.'); return; }
+  if (tr && !tr.res && tr.fid != null && fid === tr.fid && S.myFid === fid) { toast('신의 시험을 치르는 나라라 내 나라를 해제할 수 없습니다.'); return; }
+  if (S.oracle) Sim.clearOracle(true); // 신탁은 그 나라에 내린 것이라 내 나라를 바꾸면 거둔다
   if (fid == null || S.myFid === fid) { S.myFid = null; toast('내 나라를 해제했습니다.'); }
   else { S.myFid = fid; const f = S.facs.get(fid); toast('★ ' + Sim.facName(f) + '을(를) 내 나라로 정했습니다.'); }
-  updateMy(); updatePanel();
+  if (tr && !tr.res && tr.phase === 'pick') Sim.trialPoke();
+  updateMy(); updatePanel(); updateTrial();
 }
 function updateMy() {
   const S = Sim.S, chip = $('mychip'); if (!S) return;
@@ -1655,6 +1659,74 @@ function drawMy(t) {
   const r = (16 + (t * 1.2 % 1) * 10) / Math.max(0.6, view.s), a = 1 - (t * 1.2 % 1);
   ctx.beginPath(); ctx.arc(c.x * K, c.y * K, r + 10, 0, 7); ctx.strokeStyle = 'rgba(255,210,63,' + (0.85 * a).toFixed(2) + ')'; ctx.lineWidth = 3 / Math.max(0.6, view.s); ctx.stroke();
 }
+// ---------- 신의 시험 ----------
+// 과제는 세계(Sim.S.trial)에 들고, 저장하면 함께 남는다. 여기서는 고르기 창, 지도 위 진행 표시, 끝났을 때의 결과 창만 맡는다.
+let trialSeen = 0, trialHeldSpeed = 0;
+const TRIAL_ICON = { unify: '統', hold: '守', kings: '王' };
+function trialStatus(tr) {
+  const D = Sim.TRIALS[tr.kind], left = Sim.trialLeft(tr);
+  if (tr.phase === 'pick') return '지도에서 나라를 골라 ☆ 내 나라로 정하면 시작합니다';
+  if (tr.phase === 'wait') return '적에게 몰린 나라가 나오면 신이 맡깁니다';
+  if (tr.kind === 'unify') return '본토 고을 ' + (tr.mine || 0) + '/' + (tr.tot || 0) + ' (' + Math.round((tr.prog || 0) * 100) + '%) · ' + left + '년 남음' + ((tr.tot || 0) < Sim.TRIAL_UNIFY_MIN ? ' · 본토 고을이 ' + Sim.TRIAL_UNIFY_MIN + '곳은 되어야 통일로 칩니다' : '');
+  if (tr.kind === 'hold') return esc(tr.fname) + (tr.foeName ? ' (적 ' + esc(tr.foeName) + ')' : '') + ' · ' + (S_year() - tr.y0) + '/' + tr.years + '년 버팀 · ' + left + '년 남음';
+  return '새 왕국 ' + (tr.k || 0) + '/' + Sim.TRIAL_KINGS + ' · 가장 많을 때 ' + (tr.kbest || 0) + ' · ' + left + '년 남음';
+}
+function S_year() { return Sim.S.year; }
+function updateTrial() {
+  const S = Sim.S, chip = $('trialchip'); if (!S) return; const tr = S.trial;
+  if (!tr || tr.res) { chip.hidden = true; } else {
+    chip.hidden = false; chip.innerHTML = '<b>' + TRIAL_ICON[tr.kind] + '</b> ' + Sim.TRIALS[tr.kind].name + ' · ' + trialStatus(tr);
+    chip.style.setProperty('--p', Math.round((tr.prog || 0) * 100) + '%');
+  }
+  if (tr && (tr.res === 'ok' || tr.res === 'fail') && !tr.seen && trialSeen !== tr.id) { trialSeen = tr.id; tr.seen = true; showTrialResult(tr); }
+  if (!$('trial').hidden) renderTrial();
+}
+function trialRecTx(kind) { const r = ((Sim.S.trialRec || {})[kind]) || {}; let a = []; try { const g = JSON.parse(localStorage.getItem('kwb-trial') || '{}')[kind]; if (g) a.push('이 기기에서 ' + (g.ok || 0) + '번 이룸' + (g.best != null ? ' · 가장 빨리 ' + g.best + '년' : '')); } catch (e) {} if (r.ok || r.fail) a.push('이 세계 ' + (r.ok || 0) + '승 ' + (r.fail || 0) + '패'); return a.join(' · '); }
+function renderTrial() {
+  const S = Sim.S, tr = S.trial, on = tr && !tr.res;
+  $('trial-now').innerHTML = on ? '<div class="trial-now"><b>' + TRIAL_ICON[tr.kind] + ' 지금 치르는 시험 · ' + Sim.TRIALS[tr.kind].name + '</b><span>' + trialStatus(tr) + '</span><div class="tbar"><i style="width:' + Math.round((tr.prog || 0) * 100) + '%"></i></div><button type="button" class="chip" data-tquit>시험 그만두기</button></div>' : '';
+  $('trial-list').innerHTML = Object.keys(Sim.TRIALS).map(k => { const D = Sim.TRIALS[k], rec = trialRecTx(k);
+    return '<li><div class="tico" aria-hidden="true">' + TRIAL_ICON[k] + '</div><div class="tbody"><b>' + D.name + '</b><span>' + D.goal + ' · 기한 ' + D.years + '년</span>' + (rec ? '<span class="muted small">' + rec + '</span>' : '') + '<div class="tbtns"><button type="button" class="chip primary" data-tnew="' + k + '">새 세계에서 받기</button><button type="button" class="chip" data-tnow="' + k + '"' + (on ? ' disabled' : '') + '>이 세계에서 받기</button></div></div></li>'; }).join('');
+}
+function openTrial() { $('trial').hidden = false; renderTrial(); $('close-trial').focus(); }
+function closeTrial() { $('trial').hidden = true; }
+function startTrialUI(kind) {
+  const r = Sim.startTrial(kind); if (r.err) { toast(r.err); return false; }
+  const tr = r.tr;
+  if (tr.phase === 'pick') toast('반도 통일 시험: 한반도 본토의 나라 하나를 눌러 ☆ 내 나라로 정하면 ' + tr.years + '년 시계가 갑니다.');
+  else if (tr.phase === 'wait') toast('적에게 몰린 나라가 나오면 신이 맡깁니다. 조금 기다려 보세요.');
+  else if (tr.fid != null) { const f = Sim.S.facs.get(tr.fid); toast('신의 시험 · ' + Sim.TRIALS[kind].name + ': ' + Sim.facName(f) + '을(를) 맡았습니다.'); const c = f && (Sim.S.sets.get(f.capital) || [...Sim.S.sets.values()].find(s => s.fid === f.id)); if (c) focusAt(c.x, c.y); }
+  else toast('신의 시험 · ' + Sim.TRIALS[kind].name + ': ' + Sim.TRIALS[kind].goal + '.');
+  updateMy(); updateTrial(); updatePanel(); return true;
+}
+$('open-trial').addEventListener('click', openTrial);
+$('trialchip').addEventListener('click', openTrial);
+$('close-trial').addEventListener('click', closeTrial);
+$('trial').addEventListener('click', e => {
+  if (e.target.id === 'trial') return closeTrial();
+  if (e.target.closest('[data-tquit]')) { if (confirm('지금 치르는 시험을 그만둘까요? 기록에는 남지 않습니다.')) { Sim.quitTrial(); toast('시험을 그만두었습니다.'); updateTrial(); renderTrial(); } return; }
+  const n = e.target.closest('[data-tnew]'); if (n) { closeTrial(); $('seed').value = Math.floor(Math.random() * 1000000000); newWorld('tribes', n.dataset.tnew); return; }
+  const w = e.target.closest('[data-tnow]'); if (w && !w.disabled) { if (startTrialUI(w.dataset.tnow)) closeTrial(); }
+});
+window.addEventListener('keydown', e => { if (e.key === 'Escape') { if (!$('trial').hidden) closeTrial(); else if (!$('trialres').hidden) closeTrialRes(); } });
+function showTrialResult(tr) {
+  const ok = tr.res === 'ok', D = Sim.TRIALS[tr.kind], S = Sim.S, f = tr.fid != null ? S.facs.get(tr.fid) : null;
+  if (ok) { try { const G = JSON.parse(localStorage.getItem('kwb-trial') || '{}'); const g = G[tr.kind] || (G[tr.kind] = { ok: 0 }); g.ok++; const yrs = tr.y1 - tr.y0; if (g.best == null || yrs < g.best) g.best = yrs; localStorage.setItem('kwb-trial', JSON.stringify(G)); } catch (e) {} }
+  $('tres-mark').textContent = ok ? TRIAL_ICON[tr.kind] : '敗'; $('tres-mark').className = 'tres-mark' + (ok ? ' win' : ' lose');
+  $('tres-title').textContent = (ok ? '시험을 이루었습니다 · ' : '시험에 졌습니다 · ') + D.name;
+  $('tres-why').textContent = tr.why;
+  let kv = '<dt>걸린 세월</dt><dd>태초 ' + tr.y0 + '년 → ' + tr.y1 + '년 (' + (tr.y1 - tr.y0) + '년)</dd>';
+  if (tr.fname) kv += '<dt>나라</dt><dd>' + esc(tr.fname) + (f ? ' · 고을 ' + (f.n || 0) + ' · 인구 ' + num(f.pop || 0) : ' · 지금은 없음') + '</dd>';
+  if (tr.kind === 'unify') kv += '<dt>가장 멀리</dt><dd>본토 고을의 ' + Math.round((tr.best || 0) * 100) + '%</dd>';
+  if (tr.kind === 'kings') kv += '<dt>왕국</dt><dd>가장 많을 때 ' + (tr.kbest || 0) + '개</dd>';
+  const rec = trialRecTx(tr.kind); if (rec) kv += '<dt>기록</dt><dd>' + rec + '</dd>';
+  $('tres-kv').innerHTML = kv; $('tres-again').dataset.kind = tr.kind;
+  trialHeldSpeed = st.speed; if (st.speed) showSpeed(0);
+  $('trialres').hidden = false; $('tres-ok').focus(); checkAch();
+}
+function closeTrialRes() { $('trialres').hidden = true; if (trialHeldSpeed && st.speed === 0) showSpeed(trialHeldSpeed); trialHeldSpeed = 0; }
+$('tres-ok').addEventListener('click', closeTrialRes);
+$('tres-again').addEventListener('click', () => { const k = $('tres-again').dataset.kind; $('trialres').hidden = true; $('seed').value = Math.floor(Math.random() * 1000000000); newWorld('tribes', k); if (trialHeldSpeed) showSpeed(trialHeldSpeed); trialHeldSpeed = 0; });
 // 신탁의 목표에는 금빛 점선 고리와 神 글자가 뜬다
 function drawOracle(t) {
   const S = Sim.S, O = S.oracle; if (!O || S.myFid !== O.fid) return;
@@ -1737,9 +1809,14 @@ const ACH = [
   ['mykingdom', '내 나라의 왕', '내 나라가 왕국이 되었다', S => { const f = S.myFid != null && S.facs.get(S.myFid); return !!(f && f.rank === 3); }],
   ['mytop', '으뜸가는 나라', '내 나라가 인구 1위가 되었다 (세력 5곳 이상일 때)', S => { const f = S.myFid != null && S.facs.get(S.myFid); if (!f) return false; let n = 0, top = true; for (const o of S.facs.values()) if (!o.bandit) { n++; if ((o.pop || 0) > (f.pop || 0)) top = false; } return top && n >= 5; }],
   ['myfall', '흥망성쇠', '내 나라가 무너지는 것을 지켜보았다', S => (S.myLost || 0) > 0],
+  ['trial1', '첫 시험', '신의 시험을 하나 이루었다', () => trialGot().size > 0],
+  ['trial_unify', '반도의 주인', '반도 통일 시험을 이루었다', () => trialGot().has('unify')],
+  ['trial_hold', '끝까지 지킨 신', '기울어 가는 나라를 50년 지켜 냈다', () => trialGot().has('hold')],
+  ['trial_kings', '열 왕의 시대', '요괴 없이 왕국 열 나라를 세웠다', () => trialGot().has('kings')],
   ['saved', '역사를 기록하다', '세계를 직접 저장했다', () => achSaved],
   ['installed', '내 손 안의 세계', '앱으로 설치해서 열었다', () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true || !!window.Capacitor]
 ];
+function trialGot() { const g = new Set(); try { const G = JSON.parse(localStorage.getItem('kwb-trial') || '{}'); for (const k in G) if (G[k].ok) g.add(k); } catch (e) {} const R = (Sim.S && Sim.S.trialRec) || {}; for (const k in R) if (R[k].ok) g.add(k); return g; }
 let achGot = {}, achSaved = false; try { achGot = JSON.parse(localStorage.getItem('kwb-ach') || '{}') || {}; } catch (e) {}
 function checkAch() {
   const S = Sim.S; if (!S) return; const t = Sim.totals(); let added = false;
