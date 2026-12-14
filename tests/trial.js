@@ -62,7 +62,7 @@ const ok = (cond, msg) => { console.log((cond ? '  ✓ ' : '  ✗ ') + msg); if 
     const pickId = await p.evaluate(() => { const b = [...document.querySelectorAll('#fac-list [data-fid]')].find(x => { const f = Sim.S.facs.get(+x.dataset.fid); return f && !f.bandit; }); return b ? +b.dataset.fid : null; });
     await p.evaluate(id => document.querySelector('#fac-list [data-fid="' + id + '"]').click(), pickId);
     await p.waitForTimeout(200);
-    await p.click('#sel-body [data-my]');
+    await p.evaluate(() => document.querySelector('#sel-body [data-my]').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })));
     await p.waitForTimeout(200);
     const s3 = await p.evaluate(() => ({ phase: Sim.S.trial.phase, fid: Sim.S.trial.fid, my: Sim.S.myFid, txt: document.getElementById('trialchip').textContent }));
     ok(s3.phase === 'on' && s3.fid === s3.my && s3.fid != null, '내 나라를 고르자 시험이 시작됨: ' + s3.txt);
