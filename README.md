@@ -23,7 +23,7 @@
 | `public/save-worker.js` | 저장 일꾼: 압축·저장소 쓰기를 화면과 따로 |
 | `public/sw.js`, `manifest.webmanifest`, `icons/` | 앱으로 설치·인터넷 없이 켜기. 게임 파일을 새로 만들면 `sw.js`의 `CORE` 목록에도 넣고 `VERSION`을 올린다 (`npm test`가 빠진 파일을 알려 줌) |
 | `public/ui.js` | 지도 그리기·상황판·조작 |
-| `tests/check.js`, `tests/ota.js`, `tests/trial.js` | 자동 점검 (`npm test`) |
+| `tests/check.js`, `tests/ota.js`, `tests/trial.js`, `tests/mobile.js` | 자동 점검 (`npm test`) |
 | `tests/shots.js` | 휴대폰·태블릿·PC 크기 화면 사진 (CI에서 `shots` artifact로 올라감) |
 | `original.html` | 처음 원본 |
 
@@ -40,6 +40,12 @@
 ## 안드로이드 앱(APK)
 
 휴대폰에서 [korea-worldbox.apk 받기](https://github.com/jkoe16/gmae1234/releases/download/android/korea-worldbox.apk)를 누르고, 받은 파일을 열어 설치합니다. 처음 한 번은 "출처를 알 수 없는 앱 설치"를 허용해야 합니다. 게임이 앱 안에 들어 있어 인터넷 없이 돌아갑니다. 게임 파일이 `main`에 올라가면 GitHub Actions가 APK를 새로 만들어 올립니다(`app/`, `.github/workflows/apk.yml`).
+
+## v3.4.1: 휴대폰 화면 다듬기
+
+- **가로로 눕힌 휴대폰**: 위쪽 띠를 한 줄로 줄여 지도가 화면 절반 넘게 보입니다. 상황판을 열면 오른쪽에 붙어 지도를 가리지 않습니다. 설정·역사 같은 창은 가운데에 알맞은 너비로 뜹니다.
+- **세로 휴대폰**: 요괴 고르기 줄이 떠도 지도 아래쪽이 상황판 띠에 가리지 않습니다. 내 나라·시험 표시와 도구 설명이 겹치지 않습니다.
+- **누르기 쉬운 크기**: 배속·소식 분류·요괴 고르기·설정 칩을 키우고 체크 상자를 크게 했습니다.
 
 ## v3.4: 신의 시험
 

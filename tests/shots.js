@@ -33,6 +33,7 @@ const only = process.env.SHOTS ? process.env.SHOTS.split(',') : null;
     await p.waitForTimeout(1200);
     const shot = async (tag, fn) => {
       try { if (fn) await fn(); await p.waitForTimeout(450); await p.screenshot({ path: path.join(OUT, name + '-' + tag + '.png') });
+        if (process.env.SHOTS_LOG) console.log('@@SHOT ' + name + '-' + tag + ' ' + (await p.screenshot({ type: 'jpeg', quality: 55, scale: 'css' })).toString('base64'));
         // 화면 밖으로 삐져나간 것, 너무 작은 단추를 센다
         const m = await p.evaluate(() => { const W = innerWidth; const over = [], tiny = []; for (const el of document.querySelectorAll('button, input, select, a')) { if (!el.offsetParent) continue; const r = el.getBoundingClientRect(); if (r.width === 0) continue; if (r.right > W + 1 || r.left < -1) over.push((el.id || el.className || el.tagName) + ':' + Math.round(r.left) + '~' + Math.round(r.right)); if (matchMedia('(pointer: coarse)').matches && (r.height < 32 || r.width < 28) && r.top < innerHeight && r.bottom > 0) tiny.push((el.id || el.dataset.tool || el.dataset.speed || el.textContent.trim().slice(0, 8) || el.tagName) + ' ' + Math.round(r.width) + 'x' + Math.round(r.height)); } return { over: over.slice(0, 8), tiny: tiny.slice(0, 12), sx: document.documentElement.scrollWidth > W + 1 }; });
         report.push(name + '-' + tag + (m.sx ? ' [가로 스크롤 생김]' : '') + (m.over.length ? ' 넘침: ' + m.over.join(', ') : '') + (m.tiny.length ? ' 작음: ' + m.tiny.join(', ') : ''));

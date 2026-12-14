@@ -481,3 +481,50 @@ html.mobile .side::before { content: ""; display: block; width: 36px; height: 4p
 .tres-h { text-align: center; margin: 0 0 6px; font-size: 20px; }
 .tres-why { text-align: center; margin: 0 0 12px; }
 html.mobile .newpop #open-trial { grid-column: span 4; min-height: 44px; }
+
+/* ── v3.4.1 모바일 다듬기 ── */
+/* 손가락으로 누르기 쉬운 크기 (작은 칩·체크 상자) */
+html.mobile .tool span { font-size: 11px; }
+html.mobile .speed .chip { min-height: 38px; }
+html.mobile #news-cats .chip, html.mobile #beast-row .chip, html.mobile .side .chip.sm, html.mobile .side .seg button { min-height: 36px; }
+html.mobile .mbox .chip, html.mobile .mbox .seg button { min-height: 38px; }
+html.mobile input[type="checkbox"] { width: 20px; height: 20px; }
+/* 내 나라·시험 표시가 지도 아래에 떠 있으면 도구 설명은 그 위로 올린다 (겹치지 않게) */
+html.mobile .mapwrap:has(.botchips > :not([hidden])) #tool-tip { bottom: calc(10px + 44px * var(--chips, 1)); }
+html.mobile .mapwrap:has(.botchips > :not([hidden]) ~ :not([hidden])) #tool-tip { --chips: 2; }
+
+/* 휴대폰을 가로로 눕혔을 때(높이가 낮은 화면): 위쪽 띠를 줄여 지도를 넓게 */
+html.mobile.short body { padding: 6px calc(8px + env(safe-area-inset-right)) calc(56px + env(safe-area-inset-bottom)) calc(8px + env(safe-area-inset-left)); }
+html.mobile.short header { flex-direction: row; align-items: center; gap: 8px; padding: 4px 6px 4px 10px; margin-bottom: 6px; }
+html.mobile.short .brand { padding: 0; flex: none; }
+html.mobile.short header h1 { display: none; }
+html.mobile.short header .date { position: static; flex: none; white-space: nowrap; font-size: 13px !important; }
+html.mobile.short .newbar { flex: 1 1 auto; min-width: 0; }
+html.mobile.short .newbar > button { flex-direction: row; gap: 5px; min-height: 36px; font-size: 12px !important; }
+html.mobile.short .newbar > button .ic { width: 16px; height: 16px; }
+html.mobile.short .bar-tools { flex-direction: row; flex-wrap: nowrap; gap: 6px; }
+html.mobile.short .tools { flex: 9 1 0; min-width: 0; }
+html.mobile.short .speed { flex: 6 1 0; min-width: 0; }
+html.mobile.short .tool { min-height: 42px; padding: 3px 0 2px; }
+html.mobile.short .tool b { font-size: 15px; }
+html.mobile.short .tool span { font-size: 10.5px; }
+html.mobile.short .speed .chip { min-height: 42px; font-size: 12.5px; }
+html.mobile.short .mapwrap { min-height: 160px; }
+html.mobile.short .mtabs { padding: 4px 0 4px; }
+html.mobile.short .mtabs .chip { min-height: 38px; }
+html.mobile.short .side::before { margin-top: 4px; }
+/* 가로에서 상황판을 열면 오른쪽에 붙여 지도를 가리지 않는다 */
+html.mobile.short.sheet-open .wrap { margin-right: min(380px, 46vw); }
+html.mobile.short.sheet-open .bar-tools { flex-wrap: wrap; }
+html.mobile.short.sheet-open .tools, html.mobile.short.sheet-open .speed { flex: 1 1 100%; }
+html.mobile.short.sheet-open .tool span { display: none; }
+html.mobile.short.sheet-open .tool { min-height: 38px; }
+html.mobile.short.sheet-open .speed .chip { min-height: 36px; }
+html.mobile.short.sheet-open .newbar > button span { display: none; }
+html.mobile.short.sheet-open body { padding-bottom: 6px; }
+html.mobile.short.sheet-open .side { top: 0; left: auto; width: min(380px, 46vw); max-height: none; height: 100%; border-radius: 16px 0 0 16px; border-top: 0; border-left: 1px solid var(--line); box-shadow: -6px 0 22px rgba(0,0,0,.22); padding: 0 calc(8px + env(safe-area-inset-right)) calc(6px + env(safe-area-inset-bottom)) 8px; }
+html.mobile.short.sheet-open .side::before { display: none; }
+/* 가로 화면의 창(설정·역사·시험 등)은 가운데에 알맞은 너비로 */
+html.mobile.short .modal { align-items: center; padding: 8px; }
+html.mobile.short .mbox { width: min(640px, 100%); max-height: calc(100svh - 16px); border-radius: 16px; padding-bottom: 14px; }
+html.mobile input[type="range"] { height: 28px; }
