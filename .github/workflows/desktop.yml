@@ -31,7 +31,9 @@ jobs:
         working-directory: desktop
         run: |
           rm -rf www && cp -r ../public www
-          echo '{"build": ${{ github.run_number }}, "sha": "'${GITHUB_SHA::7}'"}' > www/desk.json && cat www/desk.json
+          # shell: 앱 껍데기(게임 파일 밖) 지문. 게임 파일은 앱이 스스로 받아 바꾸므로, 이 값이 바뀔 때만 새로 깔라고 알린다
+          SHELL_ID=$(cat main.js package.json ../.github/workflows/desktop.yml ../public/ota-boot.js | sha1sum | cut -c1-7)
+          echo '{"build": ${{ github.run_number }}, "sha": "'${GITHUB_SHA::7}'", "shell": "'$SHELL_ID'"}' > www/desk.json && cat www/desk.json
           VER=$(node -p "require('../package.json').version")
           node -e "const f='package.json',p=require('./'+f);p.version='$VER';require('fs').writeFileSync(f,JSON.stringify(p,null,2))"
       - name: 설치 파일 만들기
@@ -49,8 +51,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           VER=$(node -p "require('./package.json').version")
+          SHELL_ID=$(node -p "require('./desktop/www/desk.json').shell")
           gh release delete windows --yes --cleanup-tag || true
-          gh release create windows korea-worldbox-setup.exe --title "한반도 월드박스 컴퓨터용 (v$VER, build ${{ github.run_number }})" --latest=false \
+          gh release create windows korea-worldbox-setup.exe --title "한반도 월드박스 컴퓨터용 (v$VER, build ${{ github.run_number }}, shell $SHELL_ID)" --latest=false \
             --notes "Windows 컴퓨터에서 korea-worldbox-setup.exe를 받아 실행하면 설치되고 바탕화면에 아이콘이 생깁니다. 'Windows의 PC 보호' 창이 뜨면 '추가 정보' → '실행'을 누르세요. 인터넷 없이도 돌아갑니다. (커밋 ${GITHUB_SHA::7})"
       - uses: actions/upload-artifact@v4
         with:
