@@ -7,7 +7,18 @@ const idx = (x, y) => y * W + x;
 const inb = (x, y) => x >= 0 && y >= 0 && x < W && y < H;
 function walkAt(x, y) { const cx = Math.floor(x), cy = Math.floor(y); return inb(cx, cy) && T.walk[cy * W + cx] === 1; }
 const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
-function log(msg, kind) { S.log.unshift({ y: S.year, s: S.season, msg, kind: kind || '' }); if (S.log.length > 100) S.log.pop(); S.logSeq++; }
+// 조사 고르기: 글 속 '을(를)·이(가)·은(는)·와(과)·(으)로'를 바로 앞 글자의 받침에 맞춰 하나로 바꾼다 ("패루을(를)" → "패루를").
+// 앞 글자가 한글이 아니면(숫자·괄호 따위) 그대로 둔다. 무작위 수를 쓰지 않으므로 세계의 흐름에는 아무 영향이 없다.
+const JOSA_RE = /([\uAC00-\uD7A3])(을\(를\)|이\(가\)|은\(는\)|와\(과\)|\(으\)로)/g;
+function josa(t) {
+  if (typeof t !== 'string' || t.indexOf('(') < 0) return t;
+  return t.replace(JOSA_RE, (m, ch, p) => {
+    const jong = (ch.charCodeAt(0) - 0xAC00) % 28, has = jong > 0;
+    const pick = p === '을(를)' ? (has ? '을' : '를') : p === '이(가)' ? (has ? '이' : '가') : p === '은(는)' ? (has ? '은' : '는') : p === '와(과)' ? (has ? '과' : '와') : (has && jong !== 8 ? '으로' : '로');
+    return ch + pick;
+  });
+}
+function log(msg, kind) { msg = josa(msg); S.log.unshift({ y: S.year, s: S.season, msg, kind: kind || '' }); if (S.log.length > 100) S.log.pop(); S.logSeq++; }
 
 const SY1 = ['고', '구', '미', '사', '서', '아', '온', '진', '마', '변', '예', '옥', '부', '여', '탐', '라', '야', '졸', '비', '류', '백', '제', '신', '가', '락', '발', '해', '맥', '낙', '한', '솔', '단', '담', '목', '평', '안', '동', '남', '금', '소', '수', '우', '양', '임', '숙', '도', '추', '홀'];
 const SY2 = ['라', '야', '추', '홀', '본', '루', '저', '예', '맥', '한', '나', '소', '노', '리', '미', '수', '도', '성', '골', '벌', '불', '실', '두', '다', '모', '사'];
@@ -138,6 +149,9 @@ function destroySettlement(s, why) {
 }
 function findSite(x, y, minR, maxR, o) {
   o = o || {}; const sep = o.sep || 5; const comp = o.comp != null ? o.comp : T.comp[Math.floor(y) * W + Math.floor(x)];
+  // 자리마다 세상 모든 고을과 거리를 재면 (최대 60번 × 고을 800곳) 고을이 많아진 뒤 한 번에 수십 ms가 걸렸다.
+  // 처음 필요할 때 격자를 한 번 만들고 sep 안쪽 칸만 본다. 맞다/아니다만 보므로 결과·난수 순서는 예전과 같다
+  let g = null; const near = [];
   for (let t = 0; t < 60; t++) {
     const a = rnd() * Math.PI * 2, r = minR + rnd() * (maxR - minR);
     const px = Math.floor(x + Math.cos(a) * r), py = Math.floor(y + Math.sin(a) * r);
@@ -145,7 +159,8 @@ function findSite(x, y, minR, maxR, o) {
     if (!T.build[i] || T.comp[i] !== comp) continue;
     if (T.fert[i] < (o.fert != null ? o.fert : 0.2)) continue;
     if (o.minElev && T.elev[i] < o.minElev) continue;
-    let ok = true; for (const s of S.sets.values()) if (Math.hypot(s.x - (px + 0.5), s.y - (py + 0.5)) < sep) { ok = false; break; }
+    if (!g) g = setGrid(Math.max(8, sep));
+    let ok = true; for (const j of gridNear(g, px + 0.5, py + 0.5, sep, near)) { const s = g.arr[j]; if (Math.hypot(s.x - (px + 0.5), s.y - (py + 0.5)) < sep) { ok = false; break; } }
     if (ok) return { x: px + 0.5, y: py + 0.5 };
   }
   return null;

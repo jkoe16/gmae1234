@@ -168,7 +168,7 @@ function endReign(f, cause) {
   if (f.kings.length > 60) f.kings.splice(1, 1);
   f.past.push({ name: k.name, from: k.since, to: S.year, trait: k.trait }); if (f.past.length > 8) f.past.shift();
 }
-function deed(f, text) { if (!f || !f.king) return; const d = f.king.deeds || (f.king.deeds = []); const t = S.year + '년 ' + text; const last = d[d.length - 1]; if (last) { const m = last.match(/^(.*?)(?: ×(\d+))?$/); if (m[1] === t) { d[d.length - 1] = t + ' ×' + ((+m[2] || 1) + 1); return; } } if (d.length >= 14) d.splice(3, 1); d.push(t); }
+function deed(f, text) { text = josa(text); if (!f || !f.king) return; const d = f.king.deeds || (f.king.deeds = []); const t = S.year + '년 ' + text; const last = d[d.length - 1]; if (last) { const m = last.match(/^(.*?)(?: ×(\d+))?$/); if (m[1] === t) { d[d.length - 1] = t + ' ×' + ((+m[2] || 1) + 1); return; } } if (d.length >= 14) d.splice(3, 1); d.push(t); }
 function crown(f, cause) { if (f.king) endReign(f, cause); f.king = newKing(f); f.king.deeds = []; return f.king; }
 function kingFall(f, where, how) {
   if (!f || !f.king) return; const old = f.king.name; const [cx, cy] = capXY(f);
@@ -183,7 +183,7 @@ function capXY(f) { const c = S.sets.get(f.capital) || setsOf(f)[0]; return c ? 
 function sfx(type, x, y) { if (S.sfx && S.sfx.length < 40) S.sfx.push({ type, x, y }); }
 // 연표에 남길 큰 사건 (건국·멸망·합병·정변·반란·왕위·한강·개척·평화·재난·황당한 죽음)
 const CHRON_K = { found: 1, end: 1, merge: 1, coup: 1, rebel: 1, succ: 1, han: 1, colony: 1, peace: 1, disaster: 1, absurd: 1, culture: 1 };
-function news(k, head, body, x, y) { if (CHRON_K[k]) { const C = S.chron || (S.chron = []); C.push({ yr: S.year, s: S.season, k, head, x, y }); if (C.length > 800) C.splice(0, C.length - 800); } const snd = { war: 'horn', found: 'gong', fall: 'gong', beast: 'roar', god: 'chime', coup: 'gong', end: 'gong' }[k]; if (snd) sfx(snd, x, y); S.news.push({ id: ++S.nidc, yr: S.year, s: S.season, k, head, body, x, y }); if (S.news.length > 240) S.news.shift(); }
+function news(k, head, body, x, y) { head = josa(head); body = josa(body); if (CHRON_K[k]) { const C = S.chron || (S.chron = []); C.push({ yr: S.year, s: S.season, k, head, x, y }); if (C.length > 800) C.splice(0, C.length - 800); } const snd = { war: 'horn', found: 'gong', fall: 'gong', beast: 'roar', god: 'chime', coup: 'gong', end: 'gong' }[k]; if (snd) sfx(snd, x, y); S.news.push({ id: ++S.nidc, yr: S.year, s: S.season, k, head, body, x, y }); if (S.news.length > 240) S.news.shift(); }
 function applyPolicy(f, key, val, by) {
   if (f.rank !== 3 || !f.pol || !POLS[key] || val < 0 || val >= POLS[key].length || f.pol[key] === val) return false;
   f.pol[key] = val; const [x, y] = capXY(f); const txt = POL_NAME[key] + ' ' + POLS[key][val];
@@ -381,8 +381,10 @@ function buildCastle(f, sets) {
 }
 function buildOutpost(f, sets) {
   const mine = sets.filter(s => s.outpost); if (mine.length >= 1 + Math.floor(f.n / 4)) return;
-  let pair = null, bd = 40;
-  for (const a of sets) { if (a.castle && a.outpost) continue; for (const b of S.sets.values()) { if (b.fid === f.id || b.comp !== a.comp) continue; const d = dist(a, b); if (d < bd) { bd = d; pair = [a, b]; } } }
+  // 가장 가까운 남의 고을(40칸 안)을 찾는다. 예전엔 내 고을마다 세상 모든 고을과 거리를 재서, 고을이 800곳 가까이 되는
+  // 80~100년 무렵부터 여름 한 걸음이 40~70ms씩 걸려 화면이 뚝 끊겼다. 격자로 40칸 안만 본다 (살피는 순서가 같아 결과도 같다)
+  let pair = null, bd = 40; const g = setGrid(40), all = g.arr, near = [];
+  for (const a of sets) { if (a.castle && a.outpost) continue; for (const j of gridNear(g, a.x, a.y, 40, near)) { const b = all[j]; if (b.fid === f.id || b.comp !== a.comp) continue; const d = dist(a, b); if (d < bd) { bd = d; pair = [a, b]; } } }
   if (!pair) return;
   const [a, b] = pair; const atk = !!f.hostile[b.fid] || aggr(f) > 0.5; const t = atk ? 0.68 : 0.32;
   const site = findSite(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t, 0, 4, { sep: 10, fert: 0, minElev: 0.2, comp: a.comp });

@@ -27,10 +27,13 @@ let dynScale = 1;
 function resize(force) {
   applyMobile();
   const r = vp.getBoundingClientRect(); if (r.width < 10 || r.height < 10) return;
-  const dp = window.devicePixelRatio || 1; view.dpr = ([0.75, Math.min(1, dp), Math.min(1.5, dp), Math.min(3, dp)][cfg.res] || 1) * (cfg.auto ? dynScale : 1); view.cw = r.width; view.ch = r.height;
+  // 화면 크기가 바뀌면(휴대폰을 돌리거나 창 크기를 바꾸면) 보던 곳이 화면 가운데에 그대로 남게 한다.
+  // 예전엔 확대 배율만 바꾸고 위치는 옛 화면 기준으로 남겨, 좁은 화면이 되면 지도가 빈 바다로 밀려났다
+  const wcx = (view.cw / 2 - view.x) / view.s, wcy = (view.ch / 2 - view.y) / view.s;
+  const dp = window.devicePixelRatio || 1; view.ldpr = [0.75, Math.min(1, dp), Math.min(1.5, dp), Math.min(3, dp)][cfg.res] || 1; view.dpr = view.ldpr * (cfg.auto ? dynScale : 1); view.cw = r.width; view.ch = r.height;
   cv.width = Math.round(r.width * view.dpr); cv.height = Math.round(r.height * view.dpr);
   const oldFit = view.fit; view.fit = Math.min(r.width / CW, r.height / CH);
-  if (!view.init) { resetView(); view.init = true; } else { view.s *= view.fit / oldFit; }
+  if (!view.init) { resetView(); view.init = true; } else { view.s *= view.fit / oldFit; view.x = view.cw / 2 - wcx * view.s; view.y = view.ch / 2 - wcy * view.s; }
   clampView();
 }
 function zoomAt(mx, my, f) { const ns = clamp(view.s * f, view.fit * 0.55, view.fit * 5.5 * ZS); const k = ns / view.s; view.x = mx - (mx - view.x) * k; view.y = my - (my - view.y) * k; view.s = ns; clampView(); }
@@ -409,8 +412,8 @@ const LBL = new Map(); let lblPix = 0; const lblMeasure = document.createElement
 if (document.fonts && document.fonts.addEventListener) document.fonts.addEventListener('loadingdone', () => { LBL.clear(); lblPix = 0; }); // 글꼴이 늦게 오면 다시 그린다
 // 숫자처럼 자주 바뀌는 글자(병력 수·피해·승산·길이)는 그릴 때마다 새 그림을 만들게 되어 오히려 느리다: 바로 그린다
 function dlabel(txt, x, y) { ctx.strokeText(txt, x, y); ctx.fillText(txt, x, y); }
-function tlabel(txt, x, y) {
-  const sc = sprScale(), font = ctx.font, fill = ctx.fillStyle, stroke = ctx.strokeStyle, lw = ctx.lineWidth, al = ctx.textAlign;
+function tlabel(txt, x, y, sc0) {
+  const sc = sc0 || sprScale(), font = ctx.font, fill = ctx.fillStyle, stroke = ctx.strokeStyle, lw = ctx.lineWidth, al = ctx.textAlign;
   const key = sc + '|' + font + '|' + fill + '|' + stroke + '|' + lw + '|' + al + '|' + txt;
   let e = LBL.get(key);
   if (e) { LBL.delete(key); LBL.set(key, e); }
@@ -426,6 +429,42 @@ function tlabel(txt, x, y) {
     while (LBL.size > 1500 || lblPix > 16e6) { const [k0, e0] = LBL.entries().next().value; LBL.delete(k0); lblPix -= e0.c.width * e0.c.height; }
   }
   ctx.drawImage(e.c, x - e.ox, y - e.oy, e.w, e.h);
+}
+// --- 이름표 자리 잡기 ---
+// 정적 층을 그리는 동안 이름표는 바로 그리지 않고 모아 둔다(LQ). 다 모으면 중요한 것부터 자리를 잡고,
+// 이미 놓인 이름표와 겹치면 다른 자리(alts)를 해 보고 그래도 겹치면 뺀다. 늦은 판에 고을 이름이 서로 덮이던 문제.
+// 모은 이름표는 화면 해상도를 낮추는 프레임 지키기(dynScale)와 상관없이 원래 해상도의 별도 캔버스에 그려 흐려지지 않게 한다.
+let LQ = null;
+function qlabel(txt, x, y, pri, alts) {
+  if (!LQ) { tlabel(txt, x, y); return; }
+  LQ.push({ txt, x, y, pri, alts, font: ctx.font, fill: ctx.fillStyle, stroke: ctx.strokeStyle, lw: ctx.lineWidth, al: ctx.textAlign });
+}
+function placeLabels(list) {
+  list.sort((a, b) => a.pri - b.pri);
+  const boxes = [], out = [];
+  for (const L of list) {
+    lblMeasure.font = L.font; const w = lblMeasure.measureText(L.txt).width, fs = parseFloat((L.font.match(/([\d.]+)px/) || [0, 10])[1]);
+    const pad = fs * 0.15, x0 = L.al === 'center' ? -w / 2 : L.al === 'right' || L.al === 'end' ? -w : 0;
+    let put = null;
+    for (const [dx, dy] of [[0, 0], ...(L.alts || [])]) {
+      const b = [L.x + dx + x0 - pad, L.y + dy - fs - pad, L.x + dx + x0 + w + pad, L.y + dy + fs * 0.3 + pad];
+      if (L.pri <= 0 || !boxes.some(o => b[0] < o[2] && b[2] > o[0] && b[1] < o[3] && b[3] > o[1])) { put = [dx, dy, b]; break; }
+    }
+    if (!put) continue;
+    boxes.push(put[2]); out.push([L, put[0], put[1]]);
+  }
+  return out;
+}
+let lblCv = null;
+function drawLabelLayer(list, sc) {
+  if (!lblCv) { lblCv = document.createElement('canvas'); lblCv.className = 'mapbg'; lblCv.setAttribute('aria-hidden', 'true'); vp.insertBefore(lblCv, cv); }
+  const d = view.ldpr || view.dpr, w = Math.round(view.cw * d), h = Math.round(view.ch * d);
+  if (lblCv.width !== w || lblCv.height !== h) { lblCv.width = w; lblCv.height = h; }
+  const g = lblCv.getContext('2d'); g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, w, h);
+  g.setTransform(d * view.s, 0, 0, d * view.s, d * view.x, d * view.y); g.imageSmoothingQuality = 'high';
+  const saved = ctx; ctx = g;
+  try { for (const [L, dx, dy] of placeLabels(list)) { ctx.font = L.font; ctx.fillStyle = L.fill; ctx.strokeStyle = L.stroke; ctx.lineWidth = L.lw; ctx.textAlign = L.al; tlabel(L.txt, L.x + dx, L.y + dy, sc); } }
+  finally { ctx = saved; }
 }
 // --- 병사 그림 캐시 ---
 // 자세히 보기에서 병사 하나를 그리는 데 그리기 명령이 15~20번 든다. 모양(병종·나라 색·방향·걸음 단계)이 같으면 한 번 그린 그림을 붙인다.
@@ -487,7 +526,10 @@ function drawSettlementBase(s, f) {
   const q0 = ctx.imageSmoothingQuality; ctx.imageSmoothingQuality = 'low'; ctx.drawImage(spr.cv, X - spr.half, Y - spr.half, spr.half * 2, spr.half * 2); ctx.imageSmoothingQuality = q0;
   if (s.build) { ctx.fillStyle = 'rgba(0,0,0,.5)'; ctx.fillRect(X - 8, Y + R + 2, 16, 3); ctx.fillStyle = '#f0c24b'; ctx.fillRect(X - 8, Y + R + 2, 16 * (1 - s.build.left / ({ wall: 2 + s.wall, res: 3, bar: 3 }[s.build.kind] || 2)), 3); }
   const label = (s.capital || (st.sel && st.sel.type === 'set' && st.sel.id === s.id) || (cfg.labels === 1 && view.s > view.fit * 1.9 * ZS && (s.castle || s.pop > 90)) || (cfg.labels === 2 && view.s > view.fit * 1.4 * ZS));
-  if (label) { ctx.font = '600 10px "Noto Sans KR",sans-serif'; ctx.textAlign = 'center'; ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(10,14,14,.75)'; const txt = Sim.setName(s); const ly = Y + R + 13 + (tier >= 2 ? 7 : 0) + (tier >= 3 ? 6 : 0); ctx.fillStyle = '#f2f4f1'; tlabel(txt, X, ly); }
+  if (label) { ctx.font = '600 10px "Noto Sans KR",sans-serif'; ctx.textAlign = 'center'; ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(10,14,14,.75)'; const txt = Sim.setName(s); const ly = Y + R + 13 + (tier >= 2 ? 7 : 0) + (tier >= 3 ? 6 : 0); ctx.fillStyle = '#f2f4f1';
+    // 자리 순서: 고른 고을(늘 보임) → 수도 → 성 → 인구 많은 곳
+    const pri = (st.sel && st.sel.type === 'set' && st.sel.id === s.id) ? 0 : s.capital ? 2 : s.castle ? 3 + 1 / (1 + s.pop) : 4 + 1 / (1 + s.pop);
+    qlabel(txt, X, ly, pri); }
 }
 function drawSettlementLive(s, t, ppl, liv) {
   const X = s.x * K, Y = s.y * K; const [, R] = setGeom(s);
@@ -854,7 +896,7 @@ function drawStaticLayer(S, vis, sea, sel, now) {
   const g = stCv.getContext('2d'); g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, stCv.width, stCv.height);
   g.setTransform(view.dpr * view.s, 0, 0, view.dpr * view.s, view.dpr * view.x, view.dpr * view.y);
   g.imageSmoothingEnabled = !!cfg.smooth; g.imageSmoothingQuality = cfg.smooth ? 'high' : 'low';
-  const saved = ctx; ctx = g;
+  const saved = ctx; ctx = g; LQ = [];
   try {
     for (const z of S.zones) drawZone(z);
     const fcol = SEASON_FARM[sea]; ctx.globalAlpha = 0.9;
@@ -876,10 +918,10 @@ function drawStaticLayer(S, vis, sea, sel, now) {
   }
   ctx.setLineDash([]);
     ctx.setLineDash([]); staticRoads = roadOk;
-  { const hp = Sim.ll(127.35, 37.42); ctx.font = '700 12px "Gowun Batang",serif'; ctx.textAlign = 'center'; ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(40,30,5,.7)'; ctx.fillStyle = '#ffe59a'; const lf = S.facs.get(S.hanLord); const lab = '한강 유역 · 늘 풍년' + (lf ? ' · ' + lf.base : ''); tlabel(lab, hp[0] * K, hp[1] * K); }
+  { const hp = Sim.ll(127.35, 37.42); ctx.font = '700 12px "Gowun Batang",serif'; ctx.textAlign = 'center'; ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(40,30,5,.7)'; ctx.fillStyle = '#ffe59a'; const lf = S.facs.get(S.hanLord); const lab = '한강 유역 · 늘 풍년' + (lf ? ' · ' + lf.base : ''); qlabel(lab, hp[0] * K, hp[1] * K, 2.5, [[0, -20], [0, 22], [0, -40], [0, 42]]); }
   if (cfg.labels > 0 && view.s > view.fit * 1.5 * ZS) {
     ctx.textAlign = 'center'; ctx.lineWidth = 3;
-    for (const [nm, gx, gy, kd] of GEO) { if (!vis(gx, gy, 2)) continue; ctx.font = (kd === 'p' ? '700 15px' : kd === 'm' ? '700 10px' : 'italic 600 9.5px') + ' "Gowun Batang",serif'; ctx.strokeStyle = kd === 'm' || kd === 'p' ? 'rgba(40,28,15,.7)' : 'rgba(8,28,48,.7)'; ctx.fillStyle = kd === 'p' ? 'rgba(255,240,205,.75)' : kd === 'm' ? '#f1e3c4' : '#bfe3ff'; const lab = (kd === 'm' ? '▲ ' : '') + nm; tlabel(lab, gx * K, gy * K); }
+    for (const [nm, gx, gy, kd] of GEO) { if (!vis(gx, gy, 2)) continue; ctx.font = (kd === 'p' ? '700 15px' : kd === 'm' ? '700 10px' : 'italic 600 9.5px') + ' "Gowun Batang",serif'; ctx.strokeStyle = kd === 'm' || kd === 'p' ? 'rgba(40,28,15,.7)' : 'rgba(8,28,48,.7)'; ctx.fillStyle = kd === 'p' ? 'rgba(255,240,205,.75)' : kd === 'm' ? '#f1e3c4' : '#bfe3ff'; const lab = (kd === 'm' ? '▲ ' : '') + nm; qlabel(lab, gx * K, gy * K, kd === 'p' ? 5 : 6); }
   }
   drawWalls(S, vis);
     for (const s of S.sets.values()) { if (!vis(s.x, s.y, 5)) continue; drawSettlementBase(s, S.facs.get(s.fid)); }
@@ -892,10 +934,13 @@ function drawStaticLayer(S, vis, sea, sel, now) {
       ctx.save(); ctx.fillStyle = 'rgba(255,220,120,.16)'; ctx.beginPath(); ctx.arc(X, Y, r * 1.9, 0, 7); ctx.fill(); ctx.fillStyle = 'rgba(255,220,120,.22)'; ctx.beginPath(); ctx.arc(X, Y, r * 1.35, 0, 7); ctx.fill();
       ctx.beginPath(); for (let k = 0; k < 10; k++) { const an = -1.5708 + k * 0.6283, rr = k % 2 ? r * 0.45 : r; ctx.lineTo(X + Math.cos(an) * rr, Y + Math.sin(an) * rr); } ctx.closePath();
       ctx.fillStyle = f.rank === 3 ? '#f2c23a' : '#d9dee4'; ctx.fill(); ctx.lineWidth = Math.max(1.5, 2.2 * sc); ctx.strokeStyle = f.color; ctx.stroke(); ctx.restore();
-      if (far) { ctx.font = '700 ' + Math.round(Math.max(10, 12 * sc)) + 'px "Gowun Batang",serif'; ctx.textAlign = 'center'; ctx.lineWidth = Math.max(3, 3.5 * sc); ctx.strokeStyle = 'rgba(10,14,14,.85)'; ctx.fillStyle = '#fff3d0'; const lab = Sim.facName(f); tlabel(lab, X, Y + r + Math.max(11, 14 * sc)); }
+      if (far) { ctx.font = '700 ' + Math.round(Math.max(10, 12 * sc)) + 'px "Gowun Batang",serif'; ctx.textAlign = 'center'; ctx.lineWidth = Math.max(3, 3.5 * sc); ctx.strokeStyle = 'rgba(10,14,14,.85)'; ctx.fillStyle = '#fff3d0'; const lab = Sim.facName(f); qlabel(lab, X, Y + r + Math.max(11, 14 * sc), 1); }
     }
   }
   } finally { ctx = saved; }
+  // 이름표는 따로 원래 해상도로 그린다 (이름표 그림 배율도 원래 해상도 기준)
+  const lq = LQ; LQ = null;
+  { const d0 = view.dpr; view.dpr = view.ldpr || d0; const sc = sprScale(); view.dpr = d0; drawLabelLayer(lq || [], sc); }
 }
 function frame(now) {
   const S = Sim.S; if (!S) return;
@@ -1056,7 +1101,16 @@ function renderCats() { $('news-cats').innerHTML = NCAT.map(c => '<button type="
 function showNews(S) {
   const fresh = S.news.filter(n => n.id > newsShown); if (!fresh.length) return; newsShown = fresh[fresh.length - 1].id;
   if (!$('news-pop').checked) return; const box = $('news');
-  for (const n of fresh.filter(n => newsOn.has(catOf(n.k))).slice(-3)) box.prepend(newsCard(n));
+  // 같은 제목의 소식(한 장군이 같은 들판에서 거듭 이긴 전투 따위)은 카드 한 장으로 합치고 '×횟수'를 붙인다.
+  // 예전엔 같은 소식 세 장이 나란히 떠서 다른 소식을 가렸다
+  const groups = new Map();
+  for (const n of fresh) if (newsOn.has(catOf(n.k))) { const g = groups.get(n.head); groups.delete(n.head); groups.set(n.head, { n, c: (g ? g.c : 0) + 1 }); }
+  for (const { n, c } of [...groups.values()].slice(-3)) {
+    let cnt = c; for (const old of [...box.children]) if (old.dataset.head === n.head && !old.classList.contains('out')) { cnt += +old.dataset.cnt || 1; old.remove(); }
+    const el = newsCard(n); el.dataset.head = n.head; el.dataset.cnt = cnt;
+    if (cnt > 1) el.querySelector('h4').textContent = n.head + ' ×' + cnt;
+    box.prepend(el);
+  }
   while (box.children.length > 3) box.lastChild.remove();
 }
 const num = v => Math.round(v).toLocaleString('ko-KR');
@@ -1111,7 +1165,7 @@ function updatePanel() {
   } else if (st.sel.type === 'stele') {
     const sl = (S.steles || []).find(x => x.id === st.sel.id);
     if (!sl) { st.sel = null; box.innerHTML = '<p class="muted">비석이 사라졌습니다.</p>'; }
-    else box.innerHTML = '<h3>' + sl.king + ' 공덕비</h3><p class="muted">' + sl.fbase + ' 왕국 · ' + sl.year + '년 건립 · ' + (Sim.CULTURES[sl.cult] ? Sim.CULTURES[sl.cult].name : '') + '</p><blockquote style="margin:8px 0;padding:8px 12px;border-left:3px solid var(--gold);background:var(--soft);border-radius:6px;font-family:var(--font-display);font-size:14px;line-height:1.6">' + sl.text.replace(/</g, '&lt;') + '</blockquote>' + (sl.down ? '<p class="warn small">' + sl.downYear + '년, ' + sl.downBy + '이(가) 이 비석을 쓰러뜨렸다.</p>' : '<p class="muted small">비석을 세운 나라는 위엄이 높아 이웃이 함부로 넘보지 못한다.</p>');
+    else box.innerHTML = '<h3>' + sl.king + ' 공덕비</h3><p class="muted">' + sl.fbase + ' 왕국 · ' + sl.year + '년 건립 · ' + (Sim.CULTURES[sl.cult] ? Sim.CULTURES[sl.cult].name : '') + '</p><blockquote style="margin:8px 0;padding:8px 12px;border-left:3px solid var(--gold);background:var(--soft);border-radius:6px;font-family:var(--font-display);font-size:14px;line-height:1.6">' + sl.text.replace(/</g, '&lt;') + '</blockquote>' + (sl.down ? '<p class="warn small">' + sl.downYear + '년, ' + josa(sl.downBy + '이(가)') + ' 이 비석을 쓰러뜨렸다.</p>' : '<p class="muted small">비석을 세운 나라는 위엄이 높아 이웃이 함부로 넘보지 못한다.</p>');
   } else if (st.sel.type === 'ship') {
     const sh = S.ships.find(x => x.id === st.sel.id);
     if (!sh) { st.sel = null; box.innerHTML = '<p class="muted">배가 사라졌습니다.</p>'; }
@@ -1128,7 +1182,7 @@ function updatePanel() {
     if (!b) { st.sel = null; box.innerHTML = '<p class="muted">요괴가 사라졌습니다.</p>'; }
     else {
       const B = Sim.BEASTS[b.type]; const t = S.sets.get(b.tid);
-      const stt = b.state === 'court' ? '궁에 숨어 있음 (' + Math.floor(b.court / 1.5) + '일)' : (b.rest > 0 ? '산에서 쉬는 중' : (t ? Sim.setName(t) + '(으)로 가는 중' : '떠도는 중'));
+      const stt = b.state === 'court' ? '궁에 숨어 있음 (' + Math.floor(b.court / 1.5) + '일)' : (b.rest > 0 ? '산에서 쉬는 중' : (t ? josa(Sim.setName(t) + '(으)로') + ' 가는 중' : '떠도는 중'));
       box.innerHTML = '<h3>' + B.name + '</h3><p class="muted small" style="margin:2px 0 0">' + B.desc + '</p><dl class="kv"><dt>상태</dt><dd>' + stt + '</dd><dt>체력</dt><dd>' + Math.round(Math.max(0, b.hp)) + '/' + Math.round(b.maxhp) + ' ' + bar(b.hp, b.maxhp, b.hp < b.maxhp * 0.3 ? 'low' : '') + '</dd>' +
         (b.kills >= 0.5 ? '<dt>해친 사람</dt><dd>' + Math.round(b.kills) + '명</dd>' : '') + (b.type === 'bulgasari' ? '<dt>몸집</dt><dd>' + b.size.toFixed(1) + '배</dd>' : '') + (b.type === 'dokkaebi' ? '<dt>보따리</dt><dd>' + num(b.loot) + '냥 · 다음엔 ' + (b.mode === 'steal' ? '털러' : '나눠 주러') + '</dd>' : '') + (b.type === 'gumiho' ? '<dt>정체</dt><dd>' + (b.exposed ? '<b class="warn">탄로남</b>' : '숨김') + '</dd>' : '') + '</dl>';
     }
@@ -1213,7 +1267,7 @@ function opRow(op, a) {
   return '<dt>작전</dt><dd><b>' + esc(op.name) + '</b> · ' + Sim.OP_KIND[op.kind] + ' · ' + (OP_STAGE[op.stage] || '') + (a && a.opRole ? '<br><span class="muted small">역할: ' + OP_ROLE[a.opRole] + lead + '</span>' : (lead ? '<br><span class="muted small">' + lead.slice(3) + '</span>' : '')) + (op.kind !== 'colony' ? '<br>승산 ' + Math.round(op.pNow * 100) + '% ' + bar(op.pNow, 1, op.pNow < 0.4 ? 'low' : '') + ' <span class="muted small">(계획 때 ' + Math.round(op.p * 100) + '%)</span>' : '') + '</dd>';
 }
 function opLi(op) {
-  const S = Sim.S, f = S.facs.get(op.fid); const r = op.done ? OP_RES[op.res] || ['끝', ''] : null;
+  const S = Sim.S, f = S.facs.get(op.fid); const r = op.done ? (op.partial ? ['부분 성공', 'ok'] : OP_RES[op.res] || ['끝', '']) : null;
   const tgt = op.kind === 'colony' ? op.tname : (S.facs.get(op.tfid) ? S.facs.get(op.tfid).base + '의 ' : '') + op.tname;
   return '<li data-opx="' + op.tx.toFixed(1) + ',' + op.ty.toFixed(1) + '" data-opf="' + op.fid + '"><span class="opp ' + (r ? r[1] : '') + '">' + (r ? r[0] : (op.kind === 'colony' ? OP_STAGE[op.stage] : Math.round(op.pNow * 100) + '%')) + '</span>' + (f ? '<span class="sw" style="background:' + f.color + '"></span>' : '') + '<span class="opn">' + esc(op.name) + '</span> <span class="muted">' + Sim.OP_KIND[op.kind] + ' → ' + esc(tgt) + '</span><br><span class="muted small">' + (op.done ? op.yEnd + '년 · ' + esc(op.why || '') : (OP_STAGE[op.stage] || '') + (op.taken && op.taken.length ? ' · ' + op.taken.length + '곳 함락' : '') + ' · ' + (op.kind === 'colony' ? '개척민 ' + num(op.size) + '명' : (op.kind === 'amph' ? '상륙선 ' + op.n + '척' + (op.esc ? '·판옥선 ' + op.esc + '척' : '') : op.n + '개 군') + ' ' + num(op.size) + '명')) + '</span></li>';
 }
@@ -1301,7 +1355,7 @@ function drawSpark(S) {
 }
 
 // ---------- interaction ----------
-function toast(msg) { const t = $('toast'); t.textContent = msg; t.classList.add('on'); clearTimeout(toast._t); toast._t = setTimeout(() => t.classList.remove('on'), 1800); }
+function toast(msg) { const t = $('toast'); t.textContent = josa(msg); t.classList.add('on'); clearTimeout(toast._t); toast._t = setTimeout(() => t.classList.remove('on'), 1800); }
 function mapPos(e) { const r = cv.getBoundingClientRect(); return { x: ((e.clientX - r.left) - view.x) / view.s / K, y: ((e.clientY - r.top) - view.y) / view.s / K }; }
 function apply(p, first) {
   const S = Sim.S; const T = Sim.T;
@@ -1488,8 +1542,12 @@ async function renderSlots() {
       + (m ? '<button type="button" data-del="' + k + '" aria-label="' + name + ' 지우기">지우기</button>' : '') + '</div></li>'; }).join('');
   $('autosave').checked = autoOn;
 }
-function openSaves() { $('saves').hidden = false; renderSlots(); $('close-saves').focus(); }
-function closeSaves() { $('saves').hidden = true; $('open-save').focus(); }
+// 저장 창을 여는 동안은 세계를 멈춘다 (예전엔 창을 연 채로 몇백 년이 흘러가 버렸다). 닫으면 원래 빠르기로 돌아간다.
+// 멈춤 단추를 누른 것과 달리 자동 저장은 하지 않는다. 창이 열린 사이에 빠르기를 직접 바꿨으면 그대로 둔다.
+let savesHeldSpeed = 0;
+function showSpeed(v) { st.speed = v; document.querySelectorAll('[data-speed]').forEach(x => x.setAttribute('aria-pressed', +x.dataset.speed === v ? 'true' : 'false')); }
+function openSaves() { if (st.speed > 0) { savesHeldSpeed = st.speed; showSpeed(0); } $('saves').hidden = false; renderSlots(); $('close-saves').focus(); }
+function closeSaves() { $('saves').hidden = true; if (savesHeldSpeed && st.speed === 0) showSpeed(savesHeldSpeed); savesHeldSpeed = 0; $('open-save').focus(); }
 $('open-save').addEventListener('click', openSaves);
 // 새 세계 칸 밖을 누르면 접는다
 document.addEventListener('pointerdown', e => { if (document.documentElement.classList.contains('newbar-open') && !e.target.closest('#newpop, #new-toggle')) { document.documentElement.classList.remove('newbar-open'); $('new-toggle').setAttribute('aria-expanded', 'false'); requestAnimationFrame(fitMap); } });
@@ -1512,7 +1570,7 @@ $('save-export').addEventListener('click', async () => {
 });
 $('save-import-btn').addEventListener('click', () => $('save-import').click());
 $('save-import').addEventListener('change', async () => { const f = $('save-import').files[0]; $('save-import').value = ''; if (!f) return; if (await loadRec({ data: f }, f.name.replace(/\.kwb$/, ''))) closeSaves(); });
-// 자동 저장: 3분마다(세계가 흐르고 있을 때), 멈춤을 눌렀을 때, 창을 닫거나 다른 앱으로 넘어갈 때.
+// 자동 저장: 5분마다(세계가 흐르고 있을 때), 멈춤을 눌렀을 때, 창을 닫거나 다른 앱으로 넘어갈 때.
 // 저장 한 번에 수십 ms가 들어 화면이 살짝 멈추므로 너무 자주 하지 않는다
 const AUTO_MS = 300000; // 5분마다 (나갈 때·멈출 때도 저장한다)
 setInterval(() => { if (autoOn && st.speed > 0 && Sim.S && Sim.S.year > 0 && performance.now() - lastAuto > AUTO_MS) { lastAuto = performance.now(); saveTo('auto', true); } }, 5000);
