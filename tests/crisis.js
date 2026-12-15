@@ -52,17 +52,18 @@ const ok = (cond, msg) => { console.log((cond ? '  ✓ ' : '  ✗ ') + msg); if 
     await p.click('[data-speed="1"]');
 
     console.log('1. 반란');
-    const nf0 = await p.evaluate(() => Sim.S.facs.size);
     ok(await poke(p, 'rebel'), '반란 위기를 물음');
     await wait(p);
     let s = await state(p);
     ok(s.modal && s.pick && /반란 위기/.test(s.title), '카드가 뜸: ' + s.title);
     ok(/민심/.test(s.text) && /신은 어떻게/.test(s.text), '무슨 일인지 설명함: ' + s.text);
     ok(s.speed === '0', '고르는 동안 시간이 멈춤');
+    // 나라 수는 시간이 멈춘 뒤에 센다 (1배속으로 도는 동안 다른 곳에서 나라가 생기거나 사라질 수 있다)
+    const nf1 = await p.evaluate(() => Sim.S.facs.size);
     await p.click('#cr-pick [data-cr="help"]');
     s = await state(p);
     ok(s.done && !s.c && /길조/.test(s.res), '돕기 결과: ' + s.res);
-    ok(await p.evaluate(n => Sim.S.facs.size === n && Sim.S.facs.get(Sim.S.myFid).loyalty >= 45, nf0), '나라가 쪼개지지 않고 민심이 45 이상');
+    ok(await p.evaluate(n => Sim.S.facs.size === n && Sim.S.facs.get(Sim.S.myFid).loyalty >= 45, nf1), '나라가 쪼개지지 않고 민심이 45 이상');
     await p.click('#cr-ok');
     s = await state(p);
     ok(!s.modal && s.speed === '1', '카드가 닫히고 시간이 다시 감');
