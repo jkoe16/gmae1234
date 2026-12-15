@@ -264,33 +264,90 @@ const TT = 32; // 아래 >> 5 와 & 31 은 32칸 조각을 뜻한다
 let terrF = 0, terrOwnB = null, terrEdgeB = null, terrLast = null, terrTiles = null;
 const terrFFor = () => cfg.terrain >= 6 ? 3 : 2;
 function terrSum(q, a, b, c, d, wa, wb, wc, wd) { return (a === q ? wa : 0) + (b === q ? wb : 0) + (c === q ? wc : 0) + (d === q ? wd : 0); }
+// v3.7.0 지도 보기: 영토 색을 나라 대신 인구·민심·식량·전쟁으로 칠한다.
+// 인구·식량은 고을마다(S.ownerSet), 민심·전쟁은 나라마다(S.owner) 칠한다. 색은 몇 단계로 끊어서, 단계가 바뀐 곳만 다시 칠한다.
+const MAP_MODES = {
+  nation: { name: '나라', src: 'owner' },
+  pop: { name: '인구', src: 'ownerSet', legend: [['30 아래', [255, 240, 170]], ['80', [253, 205, 110]], ['150', [245, 150, 70]], ['300', [225, 90, 60]], ['600', [180, 40, 80]], ['600 넘음', [110, 20, 90]]] },
+  mood: { name: '민심', src: 'owner', legend: [['위태', [200, 40, 40]], ['불안', [240, 130, 50]], ['보통', [235, 210, 90]], ['좋음', [140, 200, 90]], ['굳건', [40, 150, 80]]] },
+  food: { name: '식량', src: 'ownerSet', legend: [['굶주림', [200, 40, 40]], ['모자람', [240, 130, 50]], ['빠듯함', [235, 210, 90]], ['넉넉함', [140, 200, 90]], ['가득', [40, 150, 80]]] },
+  war: { name: '전쟁', src: 'owner', legend: [['내 나라', [255, 205, 60]], ['내 나라와 전쟁', [215, 40, 40]], ['전쟁 중', [240, 120, 50]], ['휴전', [90, 150, 220]], ['평화', [150, 170, 150]]] }
+};
+let mapMode = 'nation'; try { const m = localStorage.getItem('kwb-mapmode'); if (MAP_MODES[m]) mapMode = m; } catch (e) {}
+let terrModeDrawn = '', terrValDrawn = -1, terrLastFill = null, terrSrc = null;
+function modeLevel(mode, S, id) {
+  if (mode === 'pop') { const s = S.sets.get(id); if (!s) return -1; const p = s.pop; return p < 30 ? 0 : p < 80 ? 1 : p < 150 ? 2 : p < 300 ? 3 : p < 600 ? 4 : 5; }
+  if (mode === 'food') { const s = S.sets.get(id); if (!s) return -1; if (s.starve > 0) return 0; const r = s.food / Math.max(1, s.pop); return r < 1.5 ? 1 : r < 4 ? 2 : r < 8 ? 3 : 4; }
+  const f = S.facs.get(id); if (!f) return -1; if (f.bandit) return -2;
+  if (mode === 'mood') { const l = f.loyalty == null ? 60 : f.loyalty; return l < 25 ? 0 : l < 40 ? 1 : l < 55 ? 2 : l < 70 ? 3 : 4; }
+  if (mode === 'war') {
+    if (S.myFid != null && f.id === S.myFid) return 0;
+    if (S.myFid != null && f.war[S.myFid]) return 1;
+    for (const k in f.war) { const o = S.facs.get(+k); if (o && !o.bandit) return 2; }
+    for (const k in (f.truce || {})) if (f.truce[k] > S.year) return 3;
+    return 4;
+  }
+  return -1;
+}
+function terrColors(S, mode) {
+  const pack = (r, g, b, a) => ((a << 24) | (Math.round(b) << 16) | (Math.round(g) << 8) | Math.round(r)) >>> 0;
+  const M = MAP_MODES[mode], n = (M.src === 'owner' ? S.fidc : S.sidc) + 2;
+  const fillC = new Uint32Array(n), glowC = new Uint32Array(n), edgeC = new Uint32Array(n);
+  if (mode === 'nation') {
+    for (const f of S.facs.values()) { if (f.id >= n) continue; const cc = f.bandit ? [45, 40, 38] : hslToRgb(f.hue, 0.78, 0.52);
+      fillC[f.id] = pack(cc[0], cc[1], cc[2], f.bandit ? 70 : 88); glowC[f.id] = pack(cc[0], cc[1], cc[2], f.bandit ? 110 : 150); edgeC[f.id] = pack(cc[0] * 0.5, cc[1] * 0.5, cc[2] * 0.5, 235); }
+    return { fillC, glowC, edgeC };
+  }
+  const ids = M.src === 'owner' ? S.facs.keys() : S.sets.keys();
+  for (const id of ids) { if (id >= n) continue; const lv = modeLevel(mode, S, id); if (lv === -1) continue;
+    const cc = lv === -2 ? [45, 40, 38] : M.legend[lv][1];
+    // 자료를 보는 보기라 색을 더 짙게 칠한다. 고을마다 칠하는 보기는 고을 사이 선을 옅게 해 나라 경계보다 덜 눈에 띄게 한다.
+    fillC[id] = pack(cc[0], cc[1], cc[2], lv === -2 ? 80 : 150); glowC[id] = pack(cc[0], cc[1], cc[2], lv === -2 ? 110 : 180);
+    edgeC[id] = M.src === 'owner' ? pack(cc[0] * 0.45, cc[1] * 0.45, cc[2] * 0.45, 235) : pack(cc[0] * 0.6, cc[1] * 0.6, cc[2] * 0.6, 160); }
+  return { fillC, glowC, edgeC };
+}
+function setMapMode(m) { if (!MAP_MODES[m] || m === mapMode) return; mapMode = m; try { localStorage.setItem('kwb-mapmode', m); } catch (e) {} bgKey = ''; updateMapModeUI(); }
+function updateMapModeUI() {
+  const M = MAP_MODES[mapMode], btn = $('zmode'), lg = $('maplegend'), menu = $('mapmodes');
+  if (btn) { btn.textContent = mapMode === 'nation' ? '보기' : M.name; btn.classList.toggle('on', mapMode !== 'nation'); btn.setAttribute('aria-label', '지도 보기 바꾸기 (지금: ' + M.name + ')'); }
+  if (menu) for (const b of menu.querySelectorAll('[data-mode]')) b.setAttribute('aria-pressed', String(b.dataset.mode === mapMode));
+  if (lg) {
+    if (mapMode === 'nation') { lg.hidden = true; lg.innerHTML = ''; }
+    else { lg.hidden = false; lg.innerHTML = '<b>' + M.name + '</b>' + M.legend.map(L => '<span><i style="background:rgb(' + L[1].join(',') + ')"></i>' + L[0] + '</span>').join('') + (mapMode === 'pop' ? '<span class="muted">명 · 고을마다</span>' : mapMode === 'food' ? '<span class="muted">곳간 · 고을마다</span>' : ''); }
+  }
+}
+function terrNeedsDraw(S) { return terrVerDrawn !== S.terrVer || terrModeDrawn !== mapMode || (mapMode !== 'nation' && terrValDrawn !== S.ver); }
 function renderTerritory() {
-  const S = Sim.S, F = terrFFor(), W = Sim.W, H = Sim.H, WH = W * H;
-  const fresh = terrVerDrawn === -1 || !terrCv || terrF !== F || !terrLast;
+  const S = Sim.S, F = terrFFor(), W = Sim.W, H = Sim.H, WH = W * H, mode = MAP_MODES[mapMode] ? mapMode : 'nation';
+  const own0 = MAP_MODES[mode].src === 'owner' ? S.owner : S.ownerSet;
+  const fresh = terrVerDrawn === -1 || !terrCv || terrF !== F || !terrLast || terrModeDrawn !== mode;
   const full = fresh; // 세력 색은 번호로 정해져 바뀌지 않으므로, 세력 수가 바뀌어도 바뀐 칸만 칠하면 된다
   if (!terrCv) terrCv = document.createElement('canvas');
   if (terrF !== F || terrCv.width !== W * F) { terrCv.width = W * F; terrCv.height = H * F; terrF = F; }
   const TX = Math.ceil(W / TT), TY = Math.ceil(H / TT);
   if (!terrLast) { terrLast = new Int32Array(W * H); terrTiles = new Uint8Array(TX * TY); }
-  if (fresh) { terrLast.fill(-2); terrCv.getContext('2d').clearRect(0, 0, terrCv.width, terrCv.height); }
-  const dbox = full ? [0, 0, W - 1, H - 1] : S.terrDirty; S.terrDirty = null;
-  if (!dbox) { terrVerDrawn = S.terrVer; return; }
-  // 범위 안에서 주인이 실제로 바뀐 칸을 찾아, 그 칸과 이웃 한 칸이 걸친 조각에 표시한다
-  const own0 = S.owner, last = terrLast, tl = terrTiles; tl.fill(0); let any = false;
+  if (fresh) { terrLast.fill(-2); terrLastFill = null; terrCv.getContext('2d').clearRect(0, 0, terrCv.width, terrCv.height); }
+  terrModeDrawn = mode; terrSrc = own0;
+  const col = terrColors(S, mode);
+  // 색이 바뀐 번호 (인구·민심·식량·전쟁 보기에서 단계가 바뀐 고을·나라)
+  let chg = null;
+  if (!fresh && mode !== 'nation') { const lf = terrLastFill, nf = col.fillC; for (let i = 0; i < nf.length; i++) if (nf[i] !== (lf && i < lf.length ? lf[i] : 0)) { (chg || (chg = new Uint8Array(nf.length)))[i] = 1; } }
+  terrLastFill = col.fillC;
+  const dbox = full || chg ? [0, 0, W - 1, H - 1] : S.terrDirty; S.terrDirty = null;
+  terrVerDrawn = S.terrVer; terrValDrawn = S.ver;
+  if (!dbox) return;
+  // 범위 안에서 주인이 바뀌었거나 색이 바뀐 칸을 찾아, 그 칸과 이웃 한 칸이 걸친 조각에 표시한다
+  const last = terrLast, tl = terrTiles; tl.fill(0); let any = false;
   if (full) { for (let i = 0; i < WH; i++) if (own0[i] !== last[i]) { any = true; break; } if (any) { last.set(own0); tl.fill(1); } }
-  else for (let y = dbox[1]; y <= dbox[3]; y++) { const r = y * W, ty = y >> 5, my = y & 31; for (let x = dbox[0]; x <= dbox[2]; x++) { const i = r + x, o = own0[i]; if (o === last[i]) continue; last[i] = o; any = true;
+  else for (let y = dbox[1]; y <= dbox[3]; y++) { const r = y * W, ty = y >> 5, my = y & 31; for (let x = dbox[0]; x <= dbox[2]; x++) { const i = r + x, o = own0[i];
+    if (o === last[i] && !(chg && o >= 0 && chg[o])) continue; last[i] = o; any = true;
     // 바뀐 칸이 조각 가장자리면 옆 조각도 (이웃 칸의 모양·경계선이 바뀐다)
     const tx = x >> 5, mx = x & 31, ta = mx === 0 && tx > 0 ? tx - 1 : tx, tb = mx === 31 && tx < TX - 1 ? tx + 1 : tx, ua = my === 0 && ty > 0 ? ty - 1 : ty, ub = my === 31 && ty < TY - 1 ? ty + 1 : ty;
     tl[ua * TX + ta] = 1; tl[ua * TX + tb] = 1; tl[ub * TX + ta] = 1; tl[ub * TX + tb] = 1; } }
   if (any) {
-    const pack = (r, g, b, a) => ((a << 24) | (Math.round(b) << 16) | (Math.round(g) << 8) | Math.round(r)) >>> 0;
-    const fillC = new Uint32Array(S.fidc + 2), glowC = new Uint32Array(S.fidc + 2), edgeC = new Uint32Array(S.fidc + 2);
-    for (const f of S.facs.values()) { if (f.id > S.fidc + 1) continue; const cc = f.bandit ? [45, 40, 38] : hslToRgb(f.hue, 0.78, 0.52);
-      fillC[f.id] = pack(cc[0], cc[1], cc[2], f.bandit ? 70 : 88); glowC[f.id] = pack(cc[0], cc[1], cc[2], f.bandit ? 110 : 150); edgeC[f.id] = pack(cc[0] * 0.5, cc[1] * 0.5, cc[2] * 0.5, 235); }
     const c = terrCv.getContext('2d');
-    for (let ty = 0; ty < TY; ty++) for (let tx = 0; tx < TX; tx++) if (tl[ty * TX + tx]) paintTerrRect(c, F, fillC, glowC, edgeC, tx * TT, ty * TT, Math.min(W, tx * TT + TT) - 1, Math.min(H, ty * TT + TT) - 1);
+    for (let ty = 0; ty < TY; ty++) for (let tx = 0; tx < TX; tx++) if (tl[ty * TX + tx]) paintTerrRect(c, F, col.fillC, col.glowC, col.edgeC, tx * TT, ty * TT, Math.min(W, tx * TT + TT) - 1, Math.min(H, ty * TT + TT) - 1);
   }
-  terrVerDrawn = S.terrVer;
 }
 const terrImgs = new Map(); let terrWT = null;
 // 칸 안 F×F 픽셀마다: 가까운 네 칸 중 왼쪽 위 칸이 (-1|0, -1|0) 어느 쪽인지와 네 칸의 거리 비율
@@ -304,7 +361,7 @@ function terrWeights(F) {
 }
 function paintTerrRect(c, F, fillC, glowC, edgeC, cx0, cy0, cx1, cy1) {
   const W = Sim.W, H = Sim.H; // 바깥 W·H 대신 지역 상수로 (빈번한 바깥 변수 접근이 느렸다)
-  const own = Sim.S.owner, NF = fillC.length, T = terrWeights(F), FF = F * F;
+  const own = terrSrc || Sim.S.owner, NF = fillC.length, T = terrWeights(F), FF = F * F;
   // 주인 버퍼(픽셀 단위)는 이웃을 보려고 한 칸 더 넓게 만든다
   const mx0 = Math.max(0, cx0 - 1), my0 = Math.max(0, cy0 - 1), mx1 = Math.min(W - 1, cx1 + 1), my1 = Math.min(H - 1, cy1 + 1);
   const mw = mx1 - mx0 + 1, mh = my1 - my0 + 1, ow = mw * F, oh = mh * F, on = ow * oh;
@@ -1072,7 +1129,7 @@ function drawStaticLayer(S, vis, sea, sel, now) {
 function frame(now) {
   const S = Sim.S; if (!S) return;
   // 영토는 천천히 바뀌므로 다시 칠하기는 0.4초에 한 번이면 충분하다 (빠른 배속에서 철마다 칠하면 렉의 큰 원인이었다)
-  if (terrVerDrawn !== S.terrVer && (terrVerDrawn === -1 || now - terrDrawT > 400)) { const q0 = performance.now(); renderTerritory(); terrDrawT = now; PERF.cur.terr += performance.now() - q0; }
+  if (terrNeedsDraw(S) && (terrVerDrawn === -1 || terrModeDrawn !== mapMode || now - terrDrawT > 400)) { const q0 = performance.now(); renderTerritory(); terrDrawT = now; PERF.cur.terr += performance.now() - q0; }
   const t = now / 1000;
   // 배경(지형 + 영토 색): 큰 그림을 화면 크기로 늘려 그리는 일이 한 프레임의 2/3를 차지했다.
   // 지도를 움직이지 않으면 배경은 그대로이니, 화면 크기 그림 하나에 그려 두고 그대로 붙인다. 움직일 때만 다시 그린다.
@@ -1082,7 +1139,7 @@ function frame(now) {
     if (!bgCv) { bgCv = document.createElement('canvas'); bgCv.className = 'mapbg'; bgCv.setAttribute('aria-hidden', 'true'); vp.insertBefore(bgCv, cv); }
     if (bgCv.width !== cv.width || bgCv.height !== cv.height) { bgCv.width = cv.width; bgCv.height = cv.height; bgKey = ''; }
     const W8 = S.weather, tintK = cfg.tint ? (W8.drought > 0.3 ? 'd' + W8.drought : W8.mult > 1.3 ? 'g' : W8.mult < 0.6 ? 'p' : '') + '|' + S.season : '';
-    const key = view.s + '|' + view.x + '|' + view.y + '|' + view.dpr + '|' + terrVerDrawn + '|' + cfg.terr + '|' + cfg.smooth + '|' + src.width + '|' + terrGen + '|' + tintK;
+    const key = view.s + '|' + view.x + '|' + view.y + '|' + view.dpr + '|' + terrVerDrawn + '|' + terrModeDrawn + '|' + (terrModeDrawn !== 'nation' ? terrValDrawn : 0) + '|' + cfg.terr + '|' + cfg.smooth + '|' + src.width + '|' + terrGen + '|' + tintK;
     if (key !== bgKey) {
       const b = bgCv.getContext('2d'); b.setTransform(1, 0, 0, 1, 0, 0); b.fillStyle = '#123650'; b.fillRect(0, 0, bgCv.width, bgCv.height);
       b.setTransform(view.dpr * view.s, 0, 0, view.dpr * view.s, view.dpr * view.x, view.dpr * view.y);
@@ -1609,6 +1666,12 @@ window.addEventListener('keydown', e => {
 $('zin').addEventListener('click', () => zoomAt(view.cw / 2, view.ch / 2, 1.4));
 $('zout').addEventListener('click', () => zoomAt(view.cw / 2, view.ch / 2, 1 / 1.4));
 $('zfit').addEventListener('click', resetView);
+// 지도 보기 바꾸기: 단추를 누르면 보기 목록이 열린다. V 키로 차례로 바꾼다.
+$('zmode').addEventListener('click', e => { e.stopPropagation(); const m = $('mapmodes'); m.hidden = !m.hidden; $('zmode').setAttribute('aria-expanded', String(!m.hidden)); });
+$('mapmodes').addEventListener('click', e => { const b = e.target.closest('[data-mode]'); if (!b) return; setMapMode(b.dataset.mode); $('mapmodes').hidden = true; $('zmode').setAttribute('aria-expanded', 'false'); });
+document.addEventListener('pointerdown', e => { const m = $('mapmodes'); if (!m.hidden && !e.target.closest('#mapmodes, #zmode')) { m.hidden = true; $('zmode').setAttribute('aria-expanded', 'false'); } });
+window.addEventListener('keydown', e => { if (/INPUT|TEXTAREA|SELECT/.test(e.target.tagName) || e.ctrlKey || e.metaKey || e.altKey) return; if (e.key === 'v' || e.key === 'V') { const ks = Object.keys(MAP_MODES); setMapMode(ks[(ks.indexOf(mapMode) + 1) % ks.length]); } });
+updateMapModeUI();
 if (window.ResizeObserver) new ResizeObserver(resize).observe(vp); window.addEventListener('resize', resize);
 
 function setTool(t) {
@@ -1755,7 +1818,10 @@ async function offerResume() {
 window.KWB = { saveTo, loadFrom, loadRec, renderSlots };
 // 점검용 (tests/map.js): 영토 그림 상태, 놓인 나라 이름, 확대 배율 바꾸기, 조금씩 칠한 결과와 전체를 새로 칠한 결과 비교
 window.KWB.map = {
-  info: () => ({ F: terrF, w: terrCv ? terrCv.width : 0, h: terrCv ? terrCv.height : 0, names: lastNames.slice(), s: view.s / view.fit }),
+  info: () => ({ F: terrF, w: terrCv ? terrCv.width : 0, h: terrCv ? terrCv.height : 0, names: lastNames.slice(), s: view.s / view.fit, mode: mapMode, drawn: terrModeDrawn }),
+  mode: m => setMapMode(m),
+  level: (m, id) => modeLevel(m, Sim.S, id),
+  pixel: (x, y) => { const g = terrCv.getContext('2d'), F = terrF, d = g.getImageData(Math.floor((x + 0.5) * F), Math.floor((y + 0.5) * F), 1, 1).data; return [d[0], d[1], d[2], d[3]]; },
   zoom: (k, lon, lat) => { view.s = view.fit * k; const c = Sim.ll(lon == null ? 127.6 : lon, lat == null ? 37.2 : lat); view.x = view.cw / 2 - c[0] * K * view.s; view.y = view.ch / 2 - c[1] * K * view.s; clampView(); },
   terrCheck: () => { renderTerritory(); const g = terrCv.getContext('2d'), a = g.getImageData(0, 0, terrCv.width, terrCv.height).data; terrVerDrawn = -1; renderTerritory(); const b = g.getImageData(0, 0, terrCv.width, terrCv.height).data; let d = 0; for (let i = 0; i < a.length; i += 4) if (a[i] !== b[i] || a[i + 1] !== b[i + 1] || a[i + 2] !== b[i + 2] || a[i + 3] !== b[i + 3]) d++; bgKey = ''; return { diff: d, px: a.length / 4 }; }
 };
