@@ -570,3 +570,8 @@ html.mobile .mapmodes button { height: 40px; }
 html.mobile .maplegend { font-size: 12px; gap: 3px 8px; padding: 5px 10px; }
 /* 가로로 눕힌 휴대폰처럼 지도가 낮으면 보기 목록을 한 줄로 */
 @media (max-height: 560px) { .mapmodes { flex-direction: row; } .mapmodes button { min-width: 0; padding: 0 10px; text-align: center; } }
+@media (max-height: 560px) {
+  html.mobile .zoom { display: grid; grid-template-rows: repeat(3, 40px); grid-auto-flow: column; grid-auto-columns: 40px; gap: 4px; direction: rtl; }
+  html.mobile .zoom button { direction: ltr; }
+  html.mobile .mapmodes { right: 102px; }
+}

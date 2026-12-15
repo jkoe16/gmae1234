@@ -106,8 +106,10 @@ const shot = async (p, name) => { if (!process.env.SHOTS_LOG) return; const b = 
       const lay = await m.p.evaluate(() => { const r = id => { const b = document.getElementById(id).getBoundingClientRect(); return { l: b.left, r: b.right, t: b.top, b: b.bottom }; }; const v = r('vp'), mm = r('mapmodes'), lg = r('maplegend'), z = document.querySelector('.zoom').getBoundingClientRect();
         const inside = (a) => a.l >= v.l - 0.5 && a.r <= v.r + 0.5 && a.t >= v.t - 0.5 && a.b <= v.b + 0.5; const hit = (a, c) => a.l < c.right && a.r > c.left && a.t < c.bottom && a.b > c.top;
         const btnH = Math.min(...[...document.querySelectorAll('#mapmodes button')].map(b => b.getBoundingClientRect().height));
-        return { menuIn: inside(mm), lgIn: inside(lg), lgZoom: hit(lg, z), menuZoom: hit(mm, z), btnH, lgH: Math.round(lg.b - lg.t) }; });
+        const zb = [...document.querySelectorAll('.zoom button')].filter(b => b.offsetParent).map(b => { const q = b.getBoundingClientRect(); return { l: q.left, r: q.right, t: q.top, b: q.bottom }; });
+        return { menuIn: inside(mm), lgIn: inside(lg), lgZoom: hit(lg, z), menuZoom: hit(mm, z), btnH, lgH: Math.round(lg.b - lg.t), zoomIn: zb.every(inside), zoomN: zb.length }; });
       ok(lay.menuIn && !lay.menuZoom, '보기 목록이 지도 안에 들어오고 확대 단추와 겹치지 않음');
+      ok(lay.zoomIn, '확대·전체·보기 단추 ' + lay.zoomN + '개가 모두 지도 안에 보임');
       ok(lay.btnH >= 36, '보기 목록 단추가 누를 만큼 큼 (' + Math.round(lay.btnH) + 'px)');
       ok(lay.lgIn && !lay.lgZoom, '색 풀이가 지도 안에 들어오고 확대 단추와 겹치지 않음 (높이 ' + lay.lgH + 'px)');
       await shot(m.p, 'mode-phone-' + vp.width + 'x' + vp.height);
