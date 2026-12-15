@@ -58,7 +58,7 @@ const shot = async (p, name) => { if (!process.env.SHOTS_LOG) return; const b = 
     info = await look(p, 8, 127.5, 37.5);
     ok(info.names.length === 0, '가까이 가면(×8) 나라 이름이 사라짐');
     await shot(p, 'map-desk-near');
-    console.log('3. 지도 보기 바꾸기 (컴퓨터)');
+    console.log('1-2. 지도 보기 바꾸기 (컴퓨터)');
     await look(p, 2.2, 127.6, 37.0);
     await p.click('#zmode'); await p.waitForTimeout(150);
     ok(await p.evaluate(() => !document.getElementById('mapmodes').hidden), '보기 단추를 누르면 보기 목록이 열림');
