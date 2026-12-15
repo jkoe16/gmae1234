@@ -5,13 +5,19 @@ const CW = W * K, CH = H * K;
 const $ = id => document.getElementById(id);
 const cv = $('map'); const vp = $('vp');
 let ctx = cv.getContext('2d'); // 고을 그림을 미리 그려 둘 때 잠시 다른 캔버스로 바꿔 끼운다 (drawSettlement 참고)
-const view = { s: 1, x: 0, y: 0, dpr: 1, cw: 800, ch: 800, fit: 1, init: false };
+const view = { s: 1, x: 0, y: 0, dpr: 1, cw: 800, ch: 800, fit: 1, cover: 1, init: false };
+// 가장 멀리 봐도 지도가 화면을 꽉 채운다 (v3.8). 예전엔 지도 크기의 절반까지 줄일 수 있어, 지도 밖 빈 바다가 화면을 차지하고 땅은 작게 보였다.
+// 이름표 크기 기준(view.fit)은 그대로 두고, 가장 작은 배율만 화면을 덮는 배율(view.cover)로 바꾼다. 지도 끝도 화면 안으로 끌려 들어오지 않는다
+function minScale() { return view.cover; }
+function maxScale() { return Math.max(view.cover * 1.5, view.fit * 5.5 * ZS); }
 function clampView() {
-  view.s = clamp(view.s, view.fit * 0.55, view.fit * 5.5 * ZS);
+  view.s = clamp(view.s, minScale(), maxScale());
   const mw = CW * view.s, mh = CH * view.s;
-  view.x = clamp(view.x, view.cw * 0.15 - mw, view.cw * 0.85);
-  view.y = clamp(view.y, view.ch * 0.15 - mh, view.ch * 0.85);
+  view.x = mw >= view.cw ? clamp(view.x, view.cw - mw, 0) : (view.cw - mw) / 2;
+  view.y = mh >= view.ch ? clamp(view.y, view.ch - mh, 0) : (view.ch - mh) / 2;
 }
+// '전체' 단추: 가장 멀리 본 화면을 땅 한가운데(조선 반도와 만주 사이)에 맞춘다
+function wholeView() { view.s = minScale(); const c = Sim.ll(128.2, 40.2); view.x = view.cw / 2 - c[0] * K * view.s; view.y = view.ch / 2 - c[1] * K * view.s; clampView(); }
 function resetView() { view.s = view.fit * 2.5 * ZS; const c = Sim.ll(127.2, 37.6); view.x = view.cw / 2 - c[0] * K * view.s; view.y = view.ch / 2 - c[1] * K * view.s; clampView(); }
 let IS_MOBILE = false, curTab = 'status';
 let sheetOpen = false;
@@ -37,12 +43,15 @@ function resize(force) {
   const wcx = (view.cw / 2 - view.x) / view.s, wcy = (view.ch / 2 - view.y) / view.s;
   const dp = window.devicePixelRatio || 1; view.ldpr = [0.75, Math.min(1, dp), Math.min(1.5, dp), Math.min(3, dp)][cfg.res] || 1; view.dpr = view.ldpr * (cfg.auto ? dynScale : 1); view.cw = r.width; view.ch = r.height;
   cv.width = Math.round(r.width * view.dpr); cv.height = Math.round(r.height * view.dpr);
-  const oldFit = view.fit; view.fit = Math.min(r.width / CW, r.height / CH);
+  const oldFit = view.fit; view.fit = Math.min(r.width / CW, r.height / CH); view.cover = Math.max(r.width / CW, r.height / CH);
   if (!view.init) { resetView(); view.init = true; } else { view.s *= view.fit / oldFit; view.x = view.cw / 2 - wcx * view.s; view.y = view.ch / 2 - wcy * view.s; }
   clampView();
 }
-function zoomAt(mx, my, f) { const ns = clamp(view.s * f, view.fit * 0.55, view.fit * 5.5 * ZS); const k = ns / view.s; view.x = mx - (mx - view.x) * k; view.y = my - (my - view.y) * k; view.s = ns; clampView(); }
+function zoomAt(mx, my, f) { const ns = clamp(view.s * f, minScale(), maxScale()); const k = ns / view.s; view.x = mx - (mx - view.x) * k; view.y = my - (my - view.y) * k; view.s = ns; clampView(); }
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+// 지도 위 글자(고을·산·배·군대 이름표)는 지도와 함께 커지는데, 많이 확대하면 화면에서 세 배 가까이 커졌다 (v3.8).
+// 화면에서 기본 크기의 1.3배를 넘지 않게 지도 좌표 글자 크기를 줄인다. 0.5px 단위로 끊어 이름표 그림 저장(LBL)이 불어나지 않게 한다
+function lz(b) { return Math.round(b * Math.min(1, 1.3 / view.s) * 2) / 2; }
 const ZS = Sim.H / 221;
 const GEO = [['백두산', 128.08, 42.06, 'm'], ['관모봉', 129.2, 41.8, 'm'], ['개마고원', 127.4, 40.85, 'm'], ['묘향산', 126.2, 40.05, 'm'], ['금강산', 128.15, 38.7, 'm'], ['설악산', 128.47, 38.17, 'm'], ['오대산', 128.6, 37.85, 'm'], ['태백산', 128.92, 37.15, 'm'], ['소백산', 128.48, 37.0, 'm'], ['속리산', 127.87, 36.59, 'm'], ['덕유산', 127.75, 35.91, 'm'], ['지리산', 127.73, 35.39, 'm'], ['한라산', 126.53, 33.42, 'm'], ['압록강', 125.4, 40.48, 'r'], ['두만강', 129.6, 42.38, 'r'], ['대동강', 125.95, 39.25, 'r'], ['청천강', 125.9, 39.75, 'r'], ['한강', 127.0, 37.62, 'r'], ['임진강', 127.0, 37.95, 'r'], ['금강', 127.0, 36.32, 'r'], ['낙동강', 128.55, 35.75, 'r'], ['영산강', 126.75, 35.1, 'r'], ['섬진강', 127.55, 35.25, 'r'], ['남강', 128.05, 35.3, 'r'], ['요하', 122.6, 41.5, 'r'], ['송화강', 126.5, 44.6, 'r'], ['목단강', 129.45, 45.1, 'r'], ['혼강', 125.8, 41.65, 'r'], ['천산', 123.0, 40.65, 'm'], ['장광재령', 128.6, 44.35, 'm'], ['완다산', 131.4, 45.35, 'm'], ['만주 벌판', 124.3, 44.0, 'p'], ['요동', 122.9, 40.2, 'p'], ['연해주', 131.6, 44.6, 'p'], ['대마도', 129.36, 34.62, 'p'], ['규슈', 130.8, 33.2, 'p'], ['시코쿠', 133.6, 33.75, 'p'], ['혼슈', 139.2, 36.9, 'p'], ['기내', 135.75, 34.85, 'p'], ['에조', 142.8, 43.4, 'p'], ['가라후토', 142.6, 48.6, 'p'], ['흑룡강', 131.5, 49.6, 'p'], ['울릉도', 130.87, 37.66, 'p'], ['독도', 131.87, 37.36, 'p'], ['후지산', 138.73, 35.42, 'm'], ['대흥안령', 121.6, 49.2, 'm'], ['산동', 118.6, 36.4, 'p'], ['탐라', 126.55, 33.62, 'p'], ['태항산', 114.85, 37.6, 'm'], ['연산', 117.5, 40.75, 'm'], ['태산', 117.1, 36.4, 'm'], ['황하', 116.6, 36.55, 'r'], ['회수', 117.4, 33.15, 'r'], ['장강', 117.8, 31.15, 'r'], ['시라무렌', 119.0, 43.55, 'r'], ['화북 평원', 116.0, 37.8, 'p'], ['요서', 119.6, 41.2, 'p'], ['거란 초원', 118.3, 44.6, 'p'], ['몽골 고원', 115.8, 47.5, 'p'], ['회수 유역', 117.0, 33.6, 'p'], ['강남', 118.0, 30.9, 'p']].map(g => { const p = Sim.ll(g[1], g[2]); return [g[0], p[0], p[1], g[3]]; }).concat(Sim.GEO_LAKES.map(l => { const p = Sim.ll(l[1], l[2]); return [l[0], p[0], p[1] + 1.8, 'l']; }));
 // ---------- settings ----------
@@ -320,15 +329,27 @@ function terrNeedsDraw(S) { return terrVerDrawn !== S.terrVer || terrModeDrawn !
 function renderTerritory() {
   const S = Sim.S, F = terrFFor(), W = Sim.W, H = Sim.H, WH = W * H, mode = MAP_MODES[mapMode] ? mapMode : 'nation';
   const own0 = MAP_MODES[mode].src === 'owner' ? S.owner : S.ownerSet;
+  // 보기만 바뀌었을 때(v3.8): 한 프레임에 지도 전체(조각 570여 개)를 다시 칠하면 휴대폰에서 화면이 한 번 멈칫했다.
+  // 옛 그림은 그대로 두고, 화면에 보이는 조각부터 프레임마다 몇 ms씩 나눠 칠한다 (terrPump). 보통 두세 프레임이면 끝난다
+  if (terrCv && terrF === F && terrLast && terrVerDrawn !== -1 && terrModeDrawn && terrModeDrawn !== mode) {
+    terrModeDrawn = mode; terrSrc = own0; terrCol = terrColors(S, mode); terrLastFill = terrCol.fillC;
+    S.terrDirty = null; terrVerDrawn = S.terrVer; terrValDrawn = S.ver; terrLast.set(own0);
+    const TX = Math.ceil(W / TT), TY = Math.ceil(H / TT), q = new Int32Array(TX * TY); let n = 0;
+    const vx0 = Math.floor(-view.x / view.s / K / TT), vy0 = Math.floor(-view.y / view.s / K / TT), vx1 = Math.floor((view.cw - view.x) / view.s / K / TT), vy1 = Math.floor((view.ch - view.y) / view.s / K / TT);
+    const seen = new Uint8Array(TX * TY);
+    for (let ty = Math.max(0, vy0); ty <= Math.min(TY - 1, vy1); ty++) for (let tx = Math.max(0, vx0); tx <= Math.min(TX - 1, vx1); tx++) { q[n++] = ty * TX + tx; seen[ty * TX + tx] = 1; }
+    for (let t = 0; t < TX * TY; t++) if (!seen[t]) q[n++] = t;
+    terrQ = q; terrQi = 0; terrPump(8); return;
+  }
   const fresh = terrVerDrawn === -1 || !terrCv || terrF !== F || !terrLast || terrModeDrawn !== mode;
   const full = fresh; // 세력 색은 번호로 정해져 바뀌지 않으므로, 세력 수가 바뀌어도 바뀐 칸만 칠하면 된다
   if (!terrCv) terrCv = document.createElement('canvas');
   if (terrF !== F || terrCv.width !== W * F) { terrCv.width = W * F; terrCv.height = H * F; terrF = F; }
   const TX = Math.ceil(W / TT), TY = Math.ceil(H / TT);
   if (!terrLast) { terrLast = new Int32Array(W * H); terrTiles = new Uint8Array(TX * TY); }
-  if (fresh) { terrLast.fill(-2); terrLastFill = null; terrCv.getContext('2d').clearRect(0, 0, terrCv.width, terrCv.height); }
+  if (fresh) { terrLast.fill(-2); terrLastFill = null; terrQ = null; terrCv.getContext('2d').clearRect(0, 0, terrCv.width, terrCv.height); }
   terrModeDrawn = mode; terrSrc = own0;
-  const col = terrColors(S, mode);
+  const col = terrColors(S, mode); terrCol = col;
   // 색이 바뀐 번호 (인구·민심·식량·전쟁 보기에서 단계가 바뀐 고을·나라)
   let chg = null;
   if (!fresh && mode !== 'nation') { const lf = terrLastFill, nf = col.fillC; for (let i = 0; i < nf.length; i++) if (nf[i] !== (lf && i < lf.length ? lf[i] : 0)) { (chg || (chg = new Uint8Array(nf.length)))[i] = 1; } }
@@ -347,7 +368,21 @@ function renderTerritory() {
   if (any) {
     const c = terrCv.getContext('2d');
     for (let ty = 0; ty < TY; ty++) for (let tx = 0; tx < TX; tx++) if (tl[ty * TX + tx]) paintTerrRect(c, F, col.fillC, col.glowC, col.edgeC, tx * TT, ty * TT, Math.min(W, tx * TT + TT) - 1, Math.min(H, ty * TT + TT) - 1);
+    terrPaintN++;
   }
+}
+// 나눠 칠하기: 남은 조각을 ms 동안만 칠하고 다음 프레임으로 넘긴다 (적어도 한 조각은 칠한다)
+let terrQ = null, terrQi = 0, terrCol = null, terrPaintN = 0, terrMaxMs = 0;
+function terrPump(ms) {
+  if (!terrQ || !terrCv) { terrQ = null; return; }
+  const c = terrCv.getContext('2d'), W = Sim.W, H = Sim.H, TX = Math.ceil(W / TT), t0 = performance.now(), col = terrCol;
+  while (terrQi < terrQ.length) {
+    const t = terrQ[terrQi++], tx = t % TX, ty = (t / TX) | 0;
+    paintTerrRect(c, terrF, col.fillC, col.glowC, col.edgeC, tx * TT, ty * TT, Math.min(W, tx * TT + TT) - 1, Math.min(H, ty * TT + TT) - 1);
+    if (performance.now() - t0 > ms) break;
+  }
+  if (terrQi >= terrQ.length) terrQ = null;
+  terrPaintN++;
 }
 const terrImgs = new Map(); let terrWT = null;
 // 칸 안 F×F 픽셀마다: 가까운 네 칸 중 왼쪽 위 칸이 (-1|0, -1|0) 어느 쪽인지와 네 칸의 거리 비율
@@ -515,7 +550,7 @@ function drawStele(st) {
     else { ctx.fillStyle = '#5d5a54'; ctx.beginPath(); ctx.moveTo(X - 3.6, Y - 11.6); ctx.quadraticCurveTo(X, Y - 15.5, X + 3.6, Y - 11.6); ctx.fill(); }
   }
   if (sel) { ctx.beginPath(); ctx.arc(X, Y - 5, 10, 0, 7); ctx.setLineDash([3, 3]); ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.6; ctx.stroke(); ctx.setLineDash([]); }
-  if (sel || view.s > view.fit * 1.8 * ZS) { ctx.font = '700 8.5px "Gowun Batang",serif'; ctx.textAlign = 'center'; ctx.lineWidth = 2.5; ctx.strokeStyle = 'rgba(10,14,14,.8)'; ctx.fillStyle = st.down ? '#c9c4ba' : '#f3e6c4'; const lab = st.king + ' 비' + (st.down ? ' (쓰러짐)' : ''); tlabel(lab, X, Y + 11); }
+  if (sel || view.s > view.fit * 1.8 * ZS) { ctx.font = '700 ' + lz(8.5) + 'px "Gowun Batang",serif'; ctx.textAlign = 'center'; ctx.lineWidth = 2.5; ctx.strokeStyle = 'rgba(10,14,14,.8)'; ctx.fillStyle = st.down ? '#c9c4ba' : '#f3e6c4'; const lab = st.king + ' 비' + (st.down ? ' (쓰러짐)' : ''); tlabel(lab, X, Y + 11); }
   ctx.restore();
 }
 // --- 고을 그림 캐시 ---
@@ -663,7 +698,7 @@ function drawSettlementBase(s, f) {
   const q0 = ctx.imageSmoothingQuality; ctx.imageSmoothingQuality = 'low'; ctx.drawImage(spr.cv, X - spr.half, Y - spr.half, spr.half * 2, spr.half * 2); ctx.imageSmoothingQuality = q0;
   if (s.build) { ctx.fillStyle = 'rgba(0,0,0,.5)'; ctx.fillRect(X - 8, Y + R + 2, 16, 3); ctx.fillStyle = '#f0c24b'; ctx.fillRect(X - 8, Y + R + 2, 16 * (1 - s.build.left / ({ wall: 2 + s.wall, res: 3, bar: 3 }[s.build.kind] || 2)), 3); }
   const label = (s.capital || (st.sel && st.sel.type === 'set' && st.sel.id === s.id) || (cfg.labels === 1 && view.s > view.fit * 1.9 * ZS && (s.castle || s.pop > 90)) || (cfg.labels === 2 && view.s > view.fit * 1.4 * ZS));
-  if (label) { ctx.font = '600 10px "Noto Sans KR",sans-serif'; ctx.textAlign = 'center'; ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(10,14,14,.75)'; const txt = Sim.setName(s); const ly = Y + R + 13 + (tier >= 2 ? 7 : 0) + (tier >= 3 ? 6 : 0); ctx.fillStyle = '#f2f4f1';
+  if (label) { ctx.font = '600 ' + lz(10) + 'px "Noto Sans KR",sans-serif'; ctx.textAlign = 'center'; ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(10,14,14,.75)'; const txt = Sim.setName(s); const ly = Y + R + 13 + (tier >= 2 ? 7 : 0) + (tier >= 3 ? 6 : 0); ctx.fillStyle = '#f2f4f1';
     // 자리 순서: 고른 고을(늘 보임) → 수도 → 성 → 인구 많은 곳
     const pri = (st.sel && st.sel.type === 'set' && st.sel.id === s.id) ? 0 : s.capital ? 2 : s.castle ? 3 + 1 / (1 + s.pop) : 4 + 1 / (1 + s.pop);
     qlabel(txt, X, ly, pri); }
@@ -750,7 +785,7 @@ function drawArmy(a, S) {
   const zoomed = view.s > view.fit * 1.15 * ZS || sel;
   if (zoomed) { const mw = 18; ctx.fillStyle = 'rgba(0,0,0,.55)'; ctx.fillRect(X - mw / 2, Y + 9.8, mw, 3.6); ctx.fillStyle = a.supply < 25 ? '#e0553a' : '#e8c04a'; ctx.fillRect(X - mw / 2, Y + 9.9, mw * clamp(a.supply / 100, 0, 1), 1.5); ctx.fillStyle = (a.eq || 100) < 60 ? '#e0553a' : '#8fb6e8'; ctx.fillRect(X - mw / 2, Y + 11.6, mw * clamp((a.eq == null ? 100 : a.eq) / 150, 0, 1), 1.5); }
   if (zoomed) { const mw = 18; ctx.fillStyle = 'rgba(0,0,0,.55)'; ctx.fillRect(X - mw / 2, Y + 7, mw, 2.6); ctx.fillStyle = a.morale < 30 ? '#e0553a' : (a.morale < 60 ? '#e8b64a' : '#6fcf6a'); ctx.fillRect(X - mw / 2, Y + 7, mw * clamp(a.morale / 100, 0, 1), 2.6); }
-  ctx.font = '700 9px "Noto Sans KR",sans-serif'; ctx.textAlign = 'center'; ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(10,14,14,.85)'; ctx.fillStyle = '#fff';
+  ctx.font = '700 ' + lz(9) + 'px "Noto Sans KR",sans-serif'; ctx.textAlign = 'center'; ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(10,14,14,.85)'; ctx.fillStyle = '#fff';
   const lab = a.hidden ? '매복 · ' + a.cmd.name : zoomed ? a.cmd.title + ' ' + a.cmd.name + ' · ' + Math.round(a.size)  : String(Math.round(a.size));
   dlabel(lab, X, Y + 19);
   if ((a.cmd.rank || 0) >= 3 || a.cmd.king) { ctx.fillStyle = a.cmd.king ? '#f0c23a' : (a.cmd.rank >= 4 ? '#e8b64a' : '#c9ced3'); ctx.beginPath(); for (let k = 0; k < 10; k++) { const an = -1.5708 + k * 0.6283, rr = k % 2 ? 1.4 : 3.2; ctx.lineTo(X + 10 + Math.cos(an) * rr, Y - 10 + Math.sin(an) * rr); } ctx.closePath(); ctx.fill(); }
@@ -831,7 +866,7 @@ function drawWalls(S, vis) {
       ctx.fillStyle = f ? f.color : '#6d6a64'; ctx.beginPath(); ctx.moveTo(X + 3.2, Y - 12); ctx.lineTo(X + 8.4, Y - 10.6); ctx.lineTo(X + 3.2, Y - 9.2); ctx.closePath(); ctx.fill();
     }
     if (g.id === selG || (view.s > view.fit * 1.6 * ZS && g.cells.length >= 20)) {
-      ctx.font = '700 10px "Gowun Batang",serif'; ctx.textAlign = 'center'; ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(10,14,14,.8)'; ctx.fillStyle = '#f6eed6';
+      ctx.font = '700 ' + lz(10) + 'px "Gowun Batang",serif'; ctx.textAlign = 'center'; ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(10,14,14,.8)'; ctx.fillStyle = '#f6eed6';
       const lab = g.name + (g.done ? '' : ' (공사 중)'); tlabel(lab, g.cx * K, g.cy * K - 15);
     }
   }
@@ -888,7 +923,7 @@ function drawBeast(b, t) {
   if (sel) { ctx.beginPath(); ctx.arc(X, Y, 10 * (b.type === 'bulgasari' ? b.size : 1), 0, 7); ctx.setLineDash([4, 3]); ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.stroke(); ctx.setLineDash([]); }
   if (sel || view.s > view.fit * 1.3 * ZS) {
     const B = Sim.BEASTS[b.type]; const lab = (b.type === 'gumiho' && b.state === 'court' && !b.exposed) ? '수상한 여인' : B.name; const sz = b.type === 'bulgasari' ? b.size : 1;
-    ctx.font = '700 9px "Noto Sans KR",sans-serif'; ctx.textAlign = 'center'; ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(10,14,14,.85)'; ctx.fillStyle = '#ffd9f0'; tlabel(lab, X, Y + 9 * sz + 6);
+    ctx.font = '700 ' + lz(9) + 'px "Noto Sans KR",sans-serif'; ctx.textAlign = 'center'; ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(10,14,14,.85)'; ctx.fillStyle = '#ffd9f0'; tlabel(lab, X, Y + 9 * sz + 6);
     const mw = 16; ctx.fillStyle = 'rgba(0,0,0,.55)'; ctx.fillRect(X - mw / 2, Y + 5 * sz + 4, mw, 2.2); ctx.fillStyle = '#e0553a'; ctx.fillRect(X - mw / 2, Y + 5 * sz + 4, mw * clamp(b.hp / b.maxhp, 0, 1), 2.2);
   }
 }
@@ -978,8 +1013,8 @@ function drawShip(sh, t) {
   const sel = st.sel && st.sel.type === 'ship' && st.sel.id === sh.id;
   if (sel) { ctx.beginPath(); ctx.arc(X, Y, 12, 0, 7); ctx.setLineDash([4, 3]); ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.stroke(); ctx.setLineDash([]); }
   if (sel || sh.hp < sh.maxhp || view.s > view.fit * 1.6 * ZS) { const mw = 16; ctx.fillStyle = 'rgba(0,0,0,.55)'; ctx.fillRect(X - mw / 2, Y + 7, mw, 2.2); ctx.fillStyle = sh.hp < sh.maxhp * 0.35 ? '#e0553a' : '#6fcf6a'; ctx.fillRect(X - mw / 2, Y + 7, mw * clamp(sh.hp / sh.maxhp, 0, 1), 2.2); }
-  if (sel || view.s > view.fit * 1.6 * ZS) { ctx.font = '700 8.5px "Noto Sans KR",sans-serif'; ctx.textAlign = 'center'; ctx.lineWidth = 2.5; ctx.strokeStyle = 'rgba(8,20,30,.85)'; ctx.fillStyle = '#dcefff'; const lab = (sh.hulls > 1 ? '함대 ' + sh.hulls + '척' : Sim.SHIPS[sh.type].name) + (sh.cmd ? ' · ' + sh.cmd.name : ''); tlabel(lab, X, Y + 16); }
-  else if (sh.hulls > 1) { ctx.font = '700 9px "Noto Sans KR",sans-serif'; ctx.textAlign = 'center'; ctx.lineWidth = 2.5; ctx.strokeStyle = 'rgba(8,20,30,.85)'; ctx.fillStyle = '#ffe59a'; const lab = sh.hulls + '척'; tlabel(lab, X, Y - 9); }
+  if (sel || view.s > view.fit * 1.6 * ZS) { ctx.font = '700 ' + lz(8.5) + 'px "Noto Sans KR",sans-serif'; ctx.textAlign = 'center'; ctx.lineWidth = 2.5; ctx.strokeStyle = 'rgba(8,20,30,.85)'; ctx.fillStyle = '#dcefff'; const lab = (sh.hulls > 1 ? '함대 ' + sh.hulls + '척' : Sim.SHIPS[sh.type].name) + (sh.cmd ? ' · ' + sh.cmd.name : ''); tlabel(lab, X, Y + 16); }
+  else if (sh.hulls > 1) { ctx.font = '700 ' + lz(9) + 'px "Noto Sans KR",sans-serif'; ctx.textAlign = 'center'; ctx.lineWidth = 2.5; ctx.strokeStyle = 'rgba(8,20,30,.85)'; ctx.fillStyle = '#ffe59a'; const lab = sh.hulls + '척'; tlabel(lab, X, Y - 9); }
 }
 function drawCaravan(c) {
   const X = c.x * K, Y = c.y * K, g = Sim.GOODS[c.good];
@@ -1037,10 +1072,10 @@ function placeNationNames(S, vis) {
     cand.push({ f, x: mx, y: my, spread, pri: (f.id === S.myFid ? 1e12 : 0) + (f.pop || 0) + e.n * 100 });
   }
   cand.sort((a, b) => b.pri - a.pri);
-  const mob = document.documentElement.classList.contains('mobile'), maxPx = mob ? 34 : 48, minPx = 12, boxes = [];
+  const mob = document.documentElement.classList.contains('mobile'), maxPx = mob ? 20 : 28, minPx = 11, boxes = [];
   for (const c of cand) {
     const txt = c.f.base, len = Math.max(2, [...txt].length);
-    const px = Math.round(Math.max(minPx, Math.min(maxPx, c.spread * K * view.s * 1.9 / len)));
+    const px = Math.round(Math.max(minPx, Math.min(maxPx, c.spread * K * view.s * 1.25 / len)));
     nameMeasure.font = '700 ' + px + 'px "Gowun Batang",serif';
     const w = nameMeasure.measureText(txt).width + px * 0.14 * (len - 1), sx = c.x * K * view.s + view.x, sy = c.y * K * view.s + view.y;
     const bx = [sx - w / 2 - 4, sy - px * 0.62, sx + w / 2 + 4, sy + px * 0.62];
@@ -1099,10 +1134,10 @@ function drawStaticLayer(S, vis, sea, sel, now) {
   }
   ctx.setLineDash([]);
     ctx.setLineDash([]); staticRoads = roadOk;
-  { const hp = Sim.ll(127.35, 37.42); ctx.font = '700 12px "Gowun Batang",serif'; ctx.textAlign = 'center'; ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(40,30,5,.7)'; ctx.fillStyle = '#ffe59a'; const lf = S.facs.get(S.hanLord); const lab = '한강 유역 · 늘 풍년' + (lf ? ' · ' + lf.base : ''); qlabel(lab, hp[0] * K, hp[1] * K, 2.5, [[0, -20], [0, 22], [0, -40], [0, 42]]); }
+  { const hp = Sim.ll(127.35, 37.42); ctx.font = '700 ' + lz(12) + 'px "Gowun Batang",serif'; ctx.textAlign = 'center'; ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(40,30,5,.7)'; ctx.fillStyle = '#ffe59a'; const lf = S.facs.get(S.hanLord); const lab = '한강 유역 · 늘 풍년' + (lf ? ' · ' + lf.base : ''); qlabel(lab, hp[0] * K, hp[1] * K, 2.5, [[0, -20], [0, 22], [0, -40], [0, 42]]); }
   if (cfg.labels > 0 && view.s > view.fit * 1.5 * ZS) {
     ctx.textAlign = 'center'; ctx.lineWidth = 3;
-    for (const [nm, gx, gy, kd] of GEO) { if (!vis(gx, gy, 2)) continue; ctx.font = (kd === 'p' ? '700 15px' : kd === 'm' ? '700 10px' : 'italic 600 9.5px') + ' "Gowun Batang",serif'; ctx.strokeStyle = kd === 'm' || kd === 'p' ? 'rgba(40,28,15,.7)' : 'rgba(8,28,48,.7)'; ctx.fillStyle = kd === 'p' ? 'rgba(255,240,205,.75)' : kd === 'm' ? '#f1e3c4' : '#bfe3ff'; const lab = (kd === 'm' ? '▲ ' : '') + nm; qlabel(lab, gx * K, gy * K, kd === 'p' ? 5 : 6); }
+    for (const [nm, gx, gy, kd] of GEO) { if (!vis(gx, gy, 2)) continue; ctx.font = (kd === 'p' ? '700 ' + lz(15) : kd === 'm' ? '700 ' + lz(10) : 'italic 600 ' + lz(9.5)) + 'px "Gowun Batang",serif'; ctx.strokeStyle = kd === 'm' || kd === 'p' ? 'rgba(40,28,15,.7)' : 'rgba(8,28,48,.7)'; ctx.fillStyle = kd === 'p' ? 'rgba(255,240,205,.75)' : kd === 'm' ? '#f1e3c4' : '#bfe3ff'; const lab = (kd === 'm' ? '▲ ' : '') + nm; qlabel(lab, gx * K, gy * K, kd === 'p' ? 5 : 6); }
   }
   drawWalls(S, vis);
     for (const s of S.sets.values()) { if (!vis(s.x, s.y, 5)) continue; drawSettlementBase(s, S.facs.get(s.fid)); }
@@ -1129,7 +1164,8 @@ function drawStaticLayer(S, vis, sea, sel, now) {
 function frame(now) {
   const S = Sim.S; if (!S) return;
   // 영토는 천천히 바뀌므로 다시 칠하기는 0.4초에 한 번이면 충분하다 (빠른 배속에서 철마다 칠하면 렉의 큰 원인이었다)
-  if (terrNeedsDraw(S) && (terrVerDrawn === -1 || terrModeDrawn !== mapMode || now - terrDrawT > 400)) { const q0 = performance.now(); renderTerritory(); terrDrawT = now; PERF.cur.terr += performance.now() - q0; }
+  if (terrNeedsDraw(S) && (terrVerDrawn === -1 || terrModeDrawn !== mapMode || now - terrDrawT > 400)) { const q0 = performance.now(); renderTerritory(); terrDrawT = now; const d = performance.now() - q0; PERF.cur.terr += d; if (d > terrMaxMs) terrMaxMs = d; }
+  else if (terrQ) { const q0 = performance.now(); terrPump(6); const d = performance.now() - q0; PERF.cur.terr += d; if (d > terrMaxMs) terrMaxMs = d; }
   const t = now / 1000;
   // 배경(지형 + 영토 색): 큰 그림을 화면 크기로 늘려 그리는 일이 한 프레임의 2/3를 차지했다.
   // 지도를 움직이지 않으면 배경은 그대로이니, 화면 크기 그림 하나에 그려 두고 그대로 붙인다. 움직일 때만 다시 그린다.
@@ -1139,7 +1175,7 @@ function frame(now) {
     if (!bgCv) { bgCv = document.createElement('canvas'); bgCv.className = 'mapbg'; bgCv.setAttribute('aria-hidden', 'true'); vp.insertBefore(bgCv, cv); }
     if (bgCv.width !== cv.width || bgCv.height !== cv.height) { bgCv.width = cv.width; bgCv.height = cv.height; bgKey = ''; }
     const W8 = S.weather, tintK = cfg.tint ? (W8.drought > 0.3 ? 'd' + W8.drought : W8.mult > 1.3 ? 'g' : W8.mult < 0.6 ? 'p' : '') + '|' + S.season : '';
-    const key = view.s + '|' + view.x + '|' + view.y + '|' + view.dpr + '|' + terrVerDrawn + '|' + terrModeDrawn + '|' + (terrModeDrawn !== 'nation' ? terrValDrawn : 0) + '|' + cfg.terr + '|' + cfg.smooth + '|' + src.width + '|' + terrGen + '|' + tintK;
+    const key = view.s + '|' + view.x + '|' + view.y + '|' + view.dpr + '|' + terrVerDrawn + '|' + terrPaintN + '|' + terrModeDrawn + '|' + (terrModeDrawn !== 'nation' ? terrValDrawn : 0) + '|' + cfg.terr + '|' + cfg.smooth + '|' + src.width + '|' + terrGen + '|' + tintK;
     if (key !== bgKey) {
       const b = bgCv.getContext('2d'); b.setTransform(1, 0, 0, 1, 0, 0); b.fillStyle = '#123650'; b.fillRect(0, 0, bgCv.width, bgCv.height);
       b.setTransform(view.dpr * view.s, 0, 0, view.dpr * view.s, view.dpr * view.x, view.dpr * view.y);
@@ -1196,7 +1232,7 @@ function frame(now) {
   if (st.tool === 'wall' && st.wallStart && st.hover) {
     const a = st.wallStart, b = st.hover; ctx.save(); ctx.lineCap = 'round'; ctx.setLineDash([6, 4]); ctx.strokeStyle = 'rgba(20,16,12,.8)'; ctx.lineWidth = 6; ctx.beginPath(); ctx.moveTo(a.x * K, a.y * K); ctx.lineTo(b.x * K, b.y * K); ctx.stroke();
     ctx.strokeStyle = 'rgba(245,236,210,.95)'; ctx.lineWidth = 3.5; ctx.stroke(); ctx.setLineDash([]);
-    const len = Math.round(Math.hypot(b.x - a.x, b.y - a.y)); ctx.font = '700 11px "Noto Sans KR",sans-serif'; ctx.textAlign = 'center'; ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(10,14,14,.85)'; ctx.fillStyle = '#fff'; const lab = '약 ' + (len * 12).toLocaleString('ko-KR') + '리'; dlabel(lab, b.x * K, b.y * K - 10); ctx.restore();
+    const len = Math.round(Math.hypot(b.x - a.x, b.y - a.y)); ctx.font = '700 ' + lz(11) + 'px "Noto Sans KR",sans-serif'; ctx.textAlign = 'center'; ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(10,14,14,.85)'; ctx.fillStyle = '#fff'; const lab = '약 ' + (len * 12).toLocaleString('ko-KR') + '리'; dlabel(lab, b.x * K, b.y * K - 10); ctx.restore();
   }
   if (st.hover && TOOLCOL[st.tool]) { const c = TOOLCOL[st.tool]; ctx.beginPath(); ctx.arc(st.hover.x * K, st.hover.y * K, (st.tool === 'summon' || st.tool === 'beast') ? 14 : st.radius * K, 0, 7); ctx.fillStyle = 'rgba(' + c + ',0.12)'; ctx.fill(); ctx.setLineDash([5, 4]); ctx.strokeStyle = 'rgba(' + c + ',0.95)'; ctx.lineWidth = 1.5; ctx.stroke(); ctx.setLineDash([]); }
 }
@@ -1665,7 +1701,7 @@ window.addEventListener('keydown', e => {
 });
 $('zin').addEventListener('click', () => zoomAt(view.cw / 2, view.ch / 2, 1.4));
 $('zout').addEventListener('click', () => zoomAt(view.cw / 2, view.ch / 2, 1 / 1.4));
-$('zfit').addEventListener('click', resetView);
+$('zfit').addEventListener('click', wholeView);
 // 지도 보기 바꾸기: 단추를 누르면 보기 목록이 열린다. V 키로 차례로 바꾼다.
 $('zmode').addEventListener('click', e => { e.stopPropagation(); const m = $('mapmodes'); m.hidden = !m.hidden; $('zmode').setAttribute('aria-expanded', String(!m.hidden)); });
 $('mapmodes').addEventListener('click', e => { const b = e.target.closest('[data-mode]'); if (!b) return; setMapMode(b.dataset.mode); $('mapmodes').hidden = true; $('zmode').setAttribute('aria-expanded', 'false'); });
@@ -1818,12 +1854,17 @@ async function offerResume() {
 window.KWB = { saveTo, loadFrom, loadRec, renderSlots };
 // 점검용 (tests/map.js): 영토 그림 상태, 놓인 나라 이름, 확대 배율 바꾸기, 조금씩 칠한 결과와 전체를 새로 칠한 결과 비교
 window.KWB.map = {
+  // 영토 칠하기에 한 프레임에서 가장 오래 걸린 시간 (보기 바꿀 때 끊김 점검), 그리고 지도 전체를 한 번에 새로 칠하는 시간
+  terrStat: (reset) => { const r = { max: terrMaxMs, pending: !!terrQ }; if (reset) terrMaxMs = 0; return r; },
+  fullPaintMs: () => { if (terrQ) terrPump(1e9); const t = performance.now(); terrVerDrawn = -1; renderTerritory(); bgKey = ''; return performance.now() - t; },
+  // 지도가 화면을 덮는지: 지도 네 끝이 화면 밖(또는 끝)에 있는가
+  cover: () => ({ s: view.s / view.fit, cover: view.cover / view.fit, l: view.x, t: view.y, r: view.x + CW * view.s - view.cw, b: view.y + CH * view.s - view.ch }),
   info: () => ({ F: terrF, w: terrCv ? terrCv.width : 0, h: terrCv ? terrCv.height : 0, names: lastNames.slice(), s: view.s / view.fit, mode: mapMode, drawn: terrModeDrawn }),
   mode: m => setMapMode(m),
   level: (m, id) => modeLevel(m, Sim.S, id),
   pixel: (x, y) => { const g = terrCv.getContext('2d'), F = terrF, d = g.getImageData(Math.floor((x + 0.5) * F), Math.floor((y + 0.5) * F), 1, 1).data; return [d[0], d[1], d[2], d[3]]; },
   zoom: (k, lon, lat) => { view.s = view.fit * k; const c = Sim.ll(lon == null ? 127.6 : lon, lat == null ? 37.2 : lat); view.x = view.cw / 2 - c[0] * K * view.s; view.y = view.ch / 2 - c[1] * K * view.s; clampView(); },
-  terrCheck: () => { renderTerritory(); const g = terrCv.getContext('2d'), a = g.getImageData(0, 0, terrCv.width, terrCv.height).data; terrVerDrawn = -1; renderTerritory(); const b = g.getImageData(0, 0, terrCv.width, terrCv.height).data; let d = 0; for (let i = 0; i < a.length; i += 4) if (a[i] !== b[i] || a[i + 1] !== b[i + 1] || a[i + 2] !== b[i + 2] || a[i + 3] !== b[i + 3]) d++; bgKey = ''; return { diff: d, px: a.length / 4 }; }
+  terrCheck: () => { if (terrQ) terrPump(1e9); renderTerritory(); const g = terrCv.getContext('2d'), a = g.getImageData(0, 0, terrCv.width, terrCv.height).data; terrVerDrawn = -1; renderTerritory(); const b = g.getImageData(0, 0, terrCv.width, terrCv.height).data; let d = 0; for (let i = 0; i < a.length; i += 4) if (a[i] !== b[i] || a[i + 1] !== b[i + 1] || a[i + 2] !== b[i + 2] || a[i + 3] !== b[i + 3]) d++; bgKey = ''; return { diff: d, px: a.length / 4 }; }
 };
 // ---------- 내 나라 ----------
 // 나라 하나를 '내 나라'로 정하면 지도 아래에 늘 보이고, 도성에 금빛 고리가 뜬다. 저장한 세계에도 함께 남는다.

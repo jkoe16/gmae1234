@@ -167,6 +167,7 @@ function findSite(x, y, minR, maxR, o) {
     if (!T.build[i] || T.comp[i] !== comp) continue;
     if (T.fert[i] < (o.fert != null ? o.fert : 0.2)) continue;
     if (o.minElev && T.elev[i] < o.minElev) continue;
+    if (o.free && S.owner[i] >= 0) continue;
     if (!g) g = setGrid(Math.max(8, sep));
     let ok = true; for (const j of gridNear(g, px + 0.5, py + 0.5, sep, near)) { const s = g.arr[j]; if (Math.hypot(s.x - (px + 0.5), s.y - (py + 0.5)) < sep) { ok = false; break; } }
     if (ok) return { x: px + 0.5, y: py + 0.5 };

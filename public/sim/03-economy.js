@@ -119,13 +119,22 @@ function econ(s) {
     else if (s.bar < 2 && ((s.castle && !s.outpost) || s.capital) && f && f.rank >= 2 && treas >= 120 * (s.bar + 1)) { if (s.castle) f.treasury -= 120 * (s.bar + 1); else pay(s, 120 * (s.bar + 1)); s.build = { kind: 'bar', left: 3 }; }
   }
   // emigration
-  const maxPop = (s.capital ? 2.2 : 1) * (42 + 12 * s.wall) * (s.castle ? 0.7 : 1) * (s.han ? 1.4 : 1);
+  let maxPop = (s.capital ? 2.2 : 1) * (42 + 12 * s.wall) * (s.castle ? 0.7 : 1) * (s.han ? 1.4 : 1);
+  // 변경 고을: 둘레에 아무도 차지하지 않은 땅이 있으면 더 적은 인구로도 사람을 내보낸다 (v3.8).
+  // 예전엔 변경의 작은 고을(인구 30명 안팎)이 42명을 못 넘어, 처음 10년은 거의 아무도 고을을 세우지 않았고
+  // 100년이 지나도 만주·연해주·홋카이도의 기름진 땅 절반이 비어 있었다
+  const front = !s.castle && !(f && f.bandit) && s.pop > maxPop * 0.7 && frontier(s);
+  if (front) maxPop *= 0.7;
   // 상한에 가까워지면 갑자기 멈추지 않고 서서히 줄어든다. '팽창' 기조인 왕국은 상한을 더 받고 더 먼 곳까지 땅을 찾는다.
-  const room = facCap(f) - S.sets.size, expand = f && f.rank === 3 && f.pol && f.pol.stance === 2;
+  // 빈 땅으로 나가는 변경 이주는 상한을 조금(5분의 1) 넘겨도 된다. 상한은 안쪽을 빽빽이 채우는 것만 막는다
+  const room = facCap(f) - S.sets.size + (front ? Math.round(SET_CAP * 0.2) : 0), expand = f && f.rank === 3 && f.pol && f.pol.stance === 2;
   if (s.pop > maxPop && room <= 60 && !s.castle && !(f && f.bandit)) S.capHit = (S.capHit || 0) + 1; // 상한 때문에 못 나간 이주: 읍 통합의 신호
   if (s.pop > maxPop && room > 0 && !s.castle && !(f && f.bandit) && (room > 60 || rnd() < room / 60)) {
     // 초원(말갈·거란풍) 고을은 메마른 목초지에도 띄엄띄엄 자리 잡는다 (v3.0: 넓어진 초원이 비어 있지 않게)
-    const stp = s.cult === 'steppe', site = findSite(s.x, s.y, stp ? 7 : 6, (expand ? 18 : 12) + (stp ? 3 : 0), { sep: stp ? 8 : 6.5, fert: stp ? 0.13 : 0.22 });
+    const stp = s.cult === 'steppe', o = { sep: stp ? 8 : 6.5, fert: stp ? 0.13 : 0.22 };
+    // 변경 고을은 먼저 빈 땅에서 자리를 찾고, 없으면 예전처럼 아무 데나 찾는다
+    let site = front ? findSite(s.x, s.y, stp ? 7 : 6, (expand ? 18 : 14) + (stp ? 3 : 0), { sep: o.sep, fert: o.fert, free: true }) : null;
+    if (!site) site = findSite(s.x, s.y, stp ? 7 : 6, (expand ? 18 : 12) + (stp ? 3 : 0), o);
     if (site) {
       const k = s.pop * 0.34; s.pop -= k;
       const ns = newSettlement(site.x, site.y, s.fid, k, { food: Math.min(s.food * 0.3, k * 6) }); s.food *= 0.7; ns.live = s.live * 0.25; s.live *= 0.75;
@@ -176,4 +185,16 @@ function mergeStep() {
     destroySettlement(a, null); gone.add(a.id); gone.add(h.id); n++;
   }
   if (n) { rebuildByFac(); S.dirty = true; }
+}
+
+
+// 변경 고을인가: 고을에서 9~13칸 떨어진 열여섯 곳 가운데 아무도 차지하지 않은 기름진 땅이 있으면 그렇다 (난수를 쓰지 않는다)
+const FRONT_D = []; for (let k = 0; k < 16; k++) { const a = k * Math.PI / 8; FRONT_D.push([Math.cos(a), Math.sin(a)]); }
+function frontier(s) {
+  const comp = T.comp[s.cy * W + s.cx];
+  for (const r of [9, 13]) for (const [dx, dy] of FRONT_D) {
+    const x = Math.floor(s.x + dx * r), y = Math.floor(s.y + dy * r); if (!inb(x, y)) continue; const i = idx(x, y);
+    if (S.owner[i] < 0 && T.build[i] && T.comp[i] === comp && T.fert[i] >= 0.2) return true;
+  }
+  return false;
 }
